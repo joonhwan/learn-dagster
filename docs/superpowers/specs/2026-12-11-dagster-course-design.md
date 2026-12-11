@@ -1,7 +1,7 @@
 # Dagster 학습 코스 설계 문서
 
 - 작성일: 2026-12-11
-- 상태: 초안 (승인 대기)
+- 상태: 승인됨 (2026-12-11). 구현 중 바뀐 내용은 10절에 정리
 
 ## 1. 의도와 배경
 
@@ -137,8 +137,8 @@ Dagster에서는 레이어를 asset key prefix와 group으로 나누고, Iceberg
 
 | 서비스 | 역할 |
 |---|---|
-| `minio` | S3 호환 오브젝트 스토리지. Iceberg warehouse |
-| `iceberg-rest` | Iceberg REST 카탈로그. 이미지 선택은 빌더에게 맡김(7절 참고) |
+| `rustfs` | S3 호환 오브젝트 스토리지. Iceberg warehouse (MinIO에서 변경, 10절) |
+| `iceberg-rest` | Iceberg REST 카탈로그. Lakekeeper(10절) |
 | `postgres` | 가상 MES/측정 DB(원천)와 Dagster 실행 기록 저장소를 겸함. DB는 분리 |
 | `dagster` | Python 3.13 이미지에서 `dg dev` 실행. `lab/workspace`와 `lab/drop`을 bind mount. UI는 `localhost:3000` |
 
@@ -227,3 +227,18 @@ Dagster에서는 레이어를 asset key prefix와 group으로 나누고, Iceberg
 - 슬라이드 테마 디자인(파일럿에서 사용자가 확정)
 - 채점 테스트 실행 방식과 따라잡기 스크립트 구현
 - Mermaid 대신 SVG 그림을 쓸지 여부(그림마다 판단)
+
+## 10. 구현하면서 바뀐 것
+
+| 항목 | 설계 | 구현 | 이유 |
+|---|---|---|---|
+| 오브젝트 스토리지 | MinIO | RustFS (S3 호환) | `minio/minio`, `minio/mc` 이미지를 받을 수 없게 됨. 코드는 S3 API만 쓰므로 영향 없음 |
+| REST 카탈로그 | 빌더 선택 | Lakekeeper v0.15.3 (Postgres에 저장) | `apache/iceberg-rest-fixture`는 SQLite라 동시 커밋에서 SQLITE_BUSY로 500 오류 |
+| IO manager | PyArrow | `PandasIcebergIOManager` | 실습 코드가 pandas 중심. namespace는 지정하지 않고 asset key prefix로 정함 |
+| 동시성 | — | Iceberg 테이블마다 concurrency pool(`lake__<ns>__<table>`, 한도 1)을 두고 `init_pools.sh`로 미리 생성 | 같은 테이블에 여러 파티션 run이 동시에 커밋하면 409 충돌. pool을 처음 만들 때 경합도 있어 미리 만듦 |
+| 5장 write mode, 7장 정적/다차원 파티션, 8장 asset sensor | 실습 | 개념과 예시 코드만("실습에서는 다루지 않음") | 스냅샷과 채점 테스트 유지 비용을 줄임 |
+| 9장 Freshness | `dagster.yaml`에서 켜야 함 | 1.13.33은 기본으로 켜져 있음. `FreshnessPolicy.time_window`는 Preview | 실제 동작 확인 |
+| 11장 run 동시성 | — | `concurrency.runs.max_concurrent_runs` | `run_coordinator`의 옛 설정과 `concurrency.pools`를 함께 쓰면 오류 |
+| 채점 테스트 | 챕터별 테스트 | 개념별 suite(`tests/suites`)를 챕터별 파일이 모아 씀. SQLite 카탈로그와 `mes_test` DB로 격리 | 앞 챕터를 고쳤을 때 고칠 곳을 줄임 |
+| 0장 연습문제 위치 | `lab/exercises/ch00` | `lab/starter/py101` → `lab/workspace/py101` | 학생 작업이 `git pull`과 충돌하지 않게 |
+| 파일럿 검토(6.7의 4단계) | 0~2장 사용자 검토 | 생략 | 사용자가 확인 없이 끝까지 실행하라고 지시 |

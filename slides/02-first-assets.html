@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02. 첫 asset, 의존성, 프로젝트 구조 — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">02</div>
+  <h1>첫 asset, 의존성, 프로젝트 구조</h1>
+  <div class="subtitle">함수 인자 이름 하나가 계보 그래프가 되기까지</div>
+  <div class="meta"><span class="level beginner">초급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li><code>@dg.asset</code>으로 데이터 하나를 선언한다</li>
+    <li>인자 이름으로 asset을 연결한다 (fan-in 포함)</li>
+    <li><code>dg</code> CLI: scaffold · check · list · launch</li>
+    <li><code>defs/</code> 폴더가 정의를 모으는 구조</li>
+    <li>UI 그래프에서 계보를 처음 읽는다</li>
+  </ul>
+  <aside class="notes">1장에서 환경을 띄우고 hello_fab 하나를 materialize해 봤습니다. 오늘은 실제 측정 파일을 다루는 asset 네 개를 만들고, 그것들이 서로 어떻게 연결되는지 봅니다. 끝나면 계보 그래프를 처음으로 직접 읽어 볼 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>asset = 만들어 둘 데이터 하나</h2>
+  <div class="cols wide-left">
+    <div>
+<pre><code class="language-python" data-trim>
+import dagster as dg
+
+
+@dg.asset
+def cd_files() -&gt; list[str]:
+    ...
+</code></pre>
+    </div>
+    <div class="box">
+      <h3>Dagster가 읽는 것</h3>
+      <ul>
+        <li><strong>이름</strong>: 함수 이름 = asset key</li>
+        <li><strong>만드는 법</strong>: 함수 본문</li>
+        <li><strong>결과</strong>: 반환값 (타입 힌트는 UI에도 표시)</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">asset은 테이블이든 파일이든 "어딘가에 만들어 둘 데이터"입니다. 함수 하나가 asset 하나에 대응합니다. 데코레이터는 0장에서 봤듯이 함수를 받아 다른 객체를 돌려주는 함수라서, cd_files라는 이름에는 이제 Dagster의 asset 정의 객체가 들어 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>materialize와 run</h2>
+  <ul>
+    <li><strong>materialize</strong>: 함수를 실행해 데이터를 실제로 만들어 저장하는 일</li>
+    <li>요청하는 방법: UI 버튼, <code>dg launch</code>, schedule, sensor</li>
+    <li><strong>run</strong>: 실행 기록의 단위. 로그, 시간, 성공 여부가 run마다 남는다</li>
+  </ul>
+  <div class="note">선언만 하면 데이터는 없다. "Never materialized" 상태로 그래프에 보인다.</div>
+  <aside class="notes">선언과 실행을 구분하는 게 중요합니다. 코드를 쓰는 건 선언이고, materialize가 실행입니다. 한 번 materialize를 요청하면 run이 하나 생기고, 거기에 로그와 결과가 남습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">구조</span>
+  <h2>정의는 어디서 모이나</h2>
+<pre class="small"><code class="language-python" data-trim>
+@definitions
+def defs():
+    return load_from_defs_folder(path_within_project=Path(__file__).parent)
+</code></pre>
+  <pre class="mermaid">
+flowchart LR
+  D["definitions.py"] --&gt;|"load_from_defs_folder"| F["defs/ 폴더"]
+  F --&gt; A["measurements.py"]
+  D --&gt; UI["dg dev (UI)"]
+  D --&gt; CLI["dg check · list · launch"]
+  </pre>
+  <aside class="notes">definitions.py는 defs 폴더 아래 파일을 전부 import해서 정의를 모읍니다. ASP.NET이 어셈블리를 스캔해 컨트롤러를 등록하는 것과 비슷합니다. 그래서 새 파일을 두기만 하면 되고 등록 코드는 따로 없습니다. UI와 CLI가 같은 진입점을 쓴다는 점도 기억해 두세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">CLI</span>
+  <h2>dg scaffold로 파일 만들기</h2>
+<pre><code class="language-bash" data-trim>
+# 컨테이너 안 /lab/workspace 에서
+dg scaffold defs dagster.asset measurements.py
+</code></pre>
+<pre><code class="language-python" data-trim>
+@dg.asset
+def measurements(context: dg.AssetExecutionContext) -&gt; dg.MaterializeResult: ...
+</code></pre>
+  <div class="tip">정해진 위치(<code>src/fablab/defs/</code>)에 기본 틀을 만든다. 내용은 우리가 다시 쓴다.</div>
+  <aside class="notes">scaffold는 위치와 기본 모양을 정해 주는 도구입니다. 생성된 틀은 출발점일 뿐이고, 이 장에서는 거의 다 고쳐 씁니다. 10장에서 Component를 만들 때도 같은 명령을 씁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>첫 asset: 측정 파일 목록</h2>
+<pre><code class="language-python" data-trim data-line-numbers="1|2|3">
+@dg.asset(description="drop 폴더에 떨어진 CD-SEM 측정 파일 경로 목록")
+def cd_files() -&gt; list[str]:
+    return sorted(str(p) for p in drop_dir().glob("cdsem/*/*/*.csv"))
+</code></pre>
+  <ul>
+    <li><code>description</code>은 UI에 그대로 보인다</li>
+    <li><code>glob</code> ≈ C# <code>Directory.EnumerateFiles(path, pattern)</code></li>
+    <li><code>sorted(...)</code>: 실행할 때마다 같은 순서 보장</li>
+  </ul>
+  <aside class="notes">경로 모양은 cdsem, 장비, 날짜, 파일 순서입니다. drop_dir 함수는 환경 변수를 직접 읽는데, 3장에서 resource로 바꿀 부분이라 일부러 단순하게 두었습니다. 줄 단위로 넘기면서 설명해 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">질문</span>
+  <h2>return한 값은 어디로 갈까?</h2>
+  <div class="statement">asset은 <span class="hl">무엇을</span> 만들지, IO manager는 <span class="hl">어디에</span> 둘지</div>
+  <ul>
+    <li>기본 IO manager: pickle 파일로 로컬 디스크에 저장</li>
+    <li>컨테이너: <code>/opt/dagster/storage/storage/cd_files</code></li>
+    <li>4장: IO manager만 바꾸면 같은 <code>return</code>이 Iceberg 테이블 쓰기가 된다</li>
+  </ul>
+  <aside class="notes">여기서 잠깐 멈추고 질문해 보세요. 반환값은 어디에 저장될까요? 답은 IO manager입니다. 저장 위치와 방식을 asset 코드에서 떼어 낸 덕분에, 4장에서 코드를 거의 바꾸지 않고 Iceberg로 옮길 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">핵심</span>
+  <h2>의존성: 인자 이름이 곧 연결선</h2>
+<pre><code class="language-python" data-trim>
+@dg.asset(description="CD 측정 파일을 모두 읽어 합친 표")
+def cd_measurements(cd_files: list[str]) -&gt; pd.DataFrame:
+    return pd.concat([parse_cd_file(p) for p in cd_files], ignore_index=True)
+</code></pre>
+  <div class="cols">
+    <div class="box"><h3>1. 실행 순서</h3><code>cd_files</code>가 먼저 있어야 한다</div>
+    <div class="box"><h3>2. 값 전달</h3>저장된 <code>cd_files</code> 값을 읽어 인자로 넣는다</div>
+  </div>
+  <aside class="notes">이 장에서 가장 중요한 슬라이드입니다. 인자 이름 cd_files가 같은 이름의 asset을 가리킵니다. 그 덕분에 실행 순서와 값 전달이 함께 해결됩니다. 별도의 연결 코드는 없습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">C#과 비교</span>
+  <h2>DI와 닮았지만 다른 점</h2>
+  <table>
+    <tr><th></th><th>ASP.NET Core DI</th><th>Dagster asset</th></tr>
+    <tr><td>찾는 기준</td><td>타입</td><td><strong>인자 이름</strong></td></tr>
+    <tr><td>주입되는 것</td><td>서비스 객체</td><td>상류 asset의 저장된 값</td></tr>
+    <tr><td>못 찾으면</td><td>실행 시 예외</td><td>정의를 불러올 때 오류</td></tr>
+  </table>
+  <div class="warn"><code>cd_file</code>처럼 오타를 내면 "그런 asset이 없다"는 오류가 난다 → <code>dg check defs</code>로 바로 확인</div>
+  <aside class="notes">C# 개발자에게 익숙한 DI에 빗대 보면 이해가 빠릅니다. 차이는 타입이 아니라 이름으로 찾는다는 것입니다. 그래서 오타가 곧 오류입니다. 일부러 이름을 틀려 보고 dg check defs가 무슨 말을 하는지 같이 보면 좋습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>상류가 없는 asset: defects</h2>
+<pre><code class="language-python" data-trim>
+@dg.asset(description="결함 검사 파일을 모두 읽어 합친 표")
+def defects() -&gt; pd.DataFrame:
+    files = sorted(drop_dir().glob("inspection/*/*/*.klarf"))
+    return pd.concat([parse_klarf_file(p) for p in files], ignore_index=True)
+</code></pre>
+  <div class="discuss"><strong>토론</strong>: 목록을 asset으로 나눌까(<code>cd_files</code>), 한 asset에서 처리할까(<code>defects</code>)?</div>
+  <aside class="notes">두 가지 모양을 일부러 함께 넣었습니다. 중간 결과를 따로 보고 싶거나 중간부터 다시 돌리고 싶으면 asset을 나눕니다. 그렇지 않으면 한 asset으로 충분합니다. 여러분의 실무 파이프라인이라면 어떻게 나눌지 이야기해 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>fan-in: 상류가 둘인 asset</h2>
+<pre class="small"><code class="language-python" data-trim>
+@dg.asset(description="웨이퍼별 CD 평균과 결함 수")
+def wafer_overview(cd_measurements: pd.DataFrame, defects: pd.DataFrame) -&gt; pd.DataFrame:
+    cd = cd_measurements.groupby(["lot_id", "wafer_id"], as_index=False).agg(cd_mean=("cd_nm", "mean"))
+    counts = defects.groupby(["lot_id", "wafer_id"], as_index=False).agg(defect_count=("defect_id", "count"))
+    return cd.merge(counts, on=["lot_id", "wafer_id"], how="left").fillna({"defect_count": 0})
+</code></pre>
+  <table>
+    <tr><th>pandas</th><th>SQL</th></tr>
+    <tr><td><code>groupby(...).agg(cd_mean=("cd_nm","mean"))</code></td><td><code>GROUP BY</code> + <code>AVG</code></td></tr>
+    <tr><td><code>merge(..., how="left")</code></td><td><code>LEFT JOIN</code></td></tr>
+    <tr><td><code>fillna({"defect_count": 0})</code></td><td><code>COALESCE(..., 0)</code></td></tr>
+  </table>
+  <aside class="notes">인자가 둘이니 상류도 둘입니다. 여러 갈래가 하나로 모이는 모양을 fan-in이라고 합니다. pandas가 낯설면 SQL로 바꿔 읽으세요. 결과에서 defect_count가 8.0처럼 실수로 보이는데, LEFT JOIN으로 빈 값이 생길 수 있는 컬럼을 pandas가 실수형으로 바꾸기 때문입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">계보</span>
+  <h2>의존성이 그대로 그래프가 된다</h2>
+  <pre class="mermaid">
+flowchart LR
+  cd_files --&gt; cd_measurements --&gt; wafer_overview
+  defects --&gt; wafer_overview
+  </pre>
+  <ul>
+    <li>UI: <strong>Assets → Global asset lineage</strong></li>
+    <li>그림을 그린 적은 없다. 인자 이름에서 Dagster가 만든 것</li>
+    <li>6장에서 원천 시스템과 컬럼 정보까지 채운다</li>
+  </ul>
+  <aside class="notes">이 그래프가 계보입니다. 데이터가 어디서 와서 어디로 가는지 보여 줍니다. 우리는 그림을 그리지 않았고, 코드의 인자 이름만으로 Dagster가 그렸다는 점을 강조해 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">UI</span>
+  <h2>그래프에서 해 볼 것</h2>
+  <ol>
+    <li>asset 클릭 → 설명, 마지막 materialize 시각, 상류·하류</li>
+    <li><code>wafer_overview</code>만 materialize → 상류 값이 없으면 실패</li>
+    <li><strong>Materialize all</strong> → run 화면에서 단계별 로그 확인</li>
+    <li><code>cd_files</code>만 다시 materialize → 하류에 "상류가 바뀜" 표시</li>
+  </ol>
+  <aside class="notes">화면을 같이 보면서 진행하세요. 두 번째 항목은 일부러 실패를 보여 주는 단계입니다. 네 번째 항목에서 하류에 붙는 표시는 8장 자동화의 출발점이 되는 정보입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>상류가 바뀌면 하류는 "오래된" 상태</h2>
+  <ul>
+    <li>Dagster는 각 asset이 <strong>어떤 상류 값을 보고</strong> 만들어졌는지 기억한다</li>
+    <li>상류가 새로 만들어지면 하류는 최신이 아니라고 표시된다</li>
+    <li>8장: 이 정보로 "상류가 바뀌면 하류를 자동으로 다시 만들기"</li>
+  </ul>
+  <div class="note">task 중심 도구에서는 "언제 돌았나"만 알 수 있다. asset 중심이라 "데이터가 최신인가"를 물을 수 있다.</div>
+  <aside class="notes">1장에서 이야기한 asset 중심 사고가 여기서 실제로 쓸모를 보입니다. 실행 기록이 아니라 데이터의 상태를 묻는다는 점이 차이입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">CLI</span>
+  <h2>UI 없이 검사하고 실행하기</h2>
+<pre><code class="language-bash" data-trim>
+dg check defs      # 정의를 모두 불러올 수 있는지
+dg list defs       # asset 목록, 그룹, 의존성, 설명
+dg launch --assets "cd_files,cd_measurements,defects,wafer_overview"
+dg launch --assets "+wafer_overview"   # 자신 + 한 단계 위 상류
+</code></pre>
+  <ul>
+    <li><code>+x</code>: x와 한 단계 위 상류, <code>*x</code>: 모든 상류</li>
+    <li>코드를 고친 직후에는 습관처럼 <code>dg check defs</code></li>
+  </ul>
+  <aside class="notes">CLI와 UI는 같은 정의를 씁니다. dg check defs는 컴파일러처럼 쓰면 됩니다. 선택 문법은 6장에서 영향도 분석을 할 때 다시 자세히 다룹니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">실습 환경</span>
+  <h2>코드를 고쳤는데 UI에 안 보이면</h2>
+  <div class="cols">
+    <div class="box">
+      <h3>왜?</h3>
+      Windows 폴더를 컨테이너에 연결(bind mount)하면 파일 변경 감지가 잘 안 된다
+    </div>
+    <div class="box">
+      <h3>어떻게?</h3>
+      <ol>
+        <li>UI <strong>Deployment → Reload</strong></li>
+        <li>안 되면 <code>docker compose restart dagster</code></li>
+      </ol>
+    </div>
+  </div>
+  <aside class="notes">실습하다가 가장 자주 만나는 문제입니다. 코드를 고쳤는데 그대로라면 Reload부터 누르세요. 이건 실습 환경의 특성이고, 리눅스나 맥에서 직접 dg dev를 띄우면 대부분 자동으로 반영됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">설계</span>
+  <h2>파서는 왜 lib/에 따로 두었나</h2>
+  <ul>
+    <li>장비 파일은 <code># 키=값</code> 헤더 + CSV 표 → <code>pd.read_csv</code> 한 번으로 못 읽는다</li>
+    <li>파싱은 Dagster와 상관없는 순수 Python → <code>fablab/lib/parsers.py</code></li>
+    <li>Dagster 없이 단위 테스트할 수 있다 (채점 테스트 <code>s02_parsers</code>)</li>
+  </ul>
+  <div class="tip">asset 함수는 얇게, 로직은 평범한 함수로. 9장 테스트에서 다시 만난다.</div>
+  <aside class="notes">asset 함수 안에 모든 로직을 넣고 싶은 유혹이 있습니다. 하지만 순수 함수로 빼 두면 테스트와 재사용이 쉬워집니다. 이 원칙은 9장에서 테스트를 쓸 때 효과를 봅니다.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li><code>@dg.asset</code> 함수 하나 = asset 하나 (이름 · 만드는 법 · 데이터)</li>
+    <li>인자 이름 = 의존성. 실행 순서와 값 전달을 함께 해결</li>
+    <li>반환값 저장은 IO manager 몫 (지금은 pickle, 4장에서 Iceberg)</li>
+    <li><code>defs/</code>에 두면 자동 수집. <code>dg check · list · launch</code></li>
+    <li>의존성 = 계보 그래프. 상류가 바뀌면 하류가 오래됐다고 알려 준다</li>
+  </ul>
+  <aside class="notes">다섯 줄을 소리 내어 같이 읽고 넘어가면 좋습니다. 질문이 있으면 여기서 받으세요.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>측정 파일 asset 체인 만들기</strong> — <code>lab/exercises/ch02/README.md</code>
+    <ol>
+      <li><code>dg scaffold defs dagster.asset measurements.py</code></li>
+      <li><code>cd_files → cd_measurements</code>, <code>defects</code>, <code>wafer_overview</code> 작성</li>
+      <li><code>dg check defs</code> → UI에서 Materialize all</li>
+      <li>채점: <code>docker compose exec dagster bash /lab/scripts/test.sh ch02</code></li>
+    </ol>
+  </div>
+  <aside class="notes">Lab은 30분 정도 걸립니다. 막히면 README의 힌트를 보고, 그래도 안 되면 catchup.sh ch02로 정답 상태로 맞춘 뒤 다음 장으로 넘어가도 됩니다.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>

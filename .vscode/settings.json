@@ -1,0 +1,15 @@
+{
+  // 1장 Lab에서 직접 만드는 lab/workspace/.venv 를 Python 인터프리터로 쓴다 (자동완성, 타입 검사 용도).
+  // 실행은 항상 컨테이너에서 한다.
+  "python.defaultInterpreterPath": "${workspaceFolder}/lab/workspace/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": ["${workspaceFolder}/lab/workspace/src"],
+  "python.testing.pytestEnabled": false,
+  "files.eol": "\n",
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true
+  },
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff"
+  }
+}

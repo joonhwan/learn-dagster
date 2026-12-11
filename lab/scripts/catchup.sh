@@ -9,12 +9,17 @@ WS=/lab/workspace
 [ -d "$SNAP/src" ] || { echo "스냅샷이 없습니다: $SNAP"; exit 1; }
 [ -f "$WS/pyproject.toml" ] || { echo "작업 공간이 없습니다. 먼저 start.sh를 실행하세요."; exit 1; }
 
+BACKUP="/lab/.backup/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP"
 if [ -d "$WS/src" ]; then
-  BACKUP="/lab/.backup/$(date +%Y%m%d-%H%M%S)"
-  mkdir -p "$BACKUP"
   mv "$WS/src" "$BACKUP/src"
-  echo "✔ 기존 작업을 $BACKUP 으로 옮겼습니다."
+  echo "✔ 기존 작업(src)을 $BACKUP 으로 옮겼습니다."
 fi
 cp -r "$SNAP/src" "$WS/src"
+# 9장부터는 직접 쓰는 단위 테스트(tests/)도 스냅샷에 들어 있다.
+if [ -d "$SNAP/tests" ]; then
+  [ -d "$WS/tests" ] && mv "$WS/tests" "$BACKUP/tests"
+  cp -r "$SNAP/tests" "$WS/tests"
+fi
 cp "$SNAP/pyproject.toml" "$WS/pyproject.toml"
 echo "✔ $CH 정답 스냅샷으로 맞췄습니다. UI에서 'Reload definitions'를 누르거나 'docker compose restart dagster'를 실행하세요."

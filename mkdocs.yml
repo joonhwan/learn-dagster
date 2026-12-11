@@ -25,6 +25,13 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
+# 책에서 실습 파일(../lab/...)로 거는 링크는 docs_dir(book/) 밖이라 사이트에는 포함되지 않는다.
+# GitHub와 VS Code에서는 그대로 열리므로, 사이트 빌드에서는 경고 대신 정보로만 알린다.
+validation:
+  links:
+    not_found: info
+    unrecognized_links: info
+
 plugins:
   - search:
       lang: ko

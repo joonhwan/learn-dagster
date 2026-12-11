@@ -1,0 +1,17 @@
+{
+  // 9장: 컨테이너 안에서 debugpy로 기다리는 Dagster 실행에 VS Code 디버거를 붙인다.
+  // 먼저 9장 책의 debugpy 명령으로 실행을 띄운 뒤, 이 구성을 선택해 F5.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Dagster 컨테이너에 붙기 (debugpy)",
+      "type": "debugpy",
+      "request": "attach",
+      "connect": { "host": "localhost", "port": 5678 },
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}/lab/workspace", "remoteRoot": "/lab/workspace" }
+      ],
+      "justMyCode": true
+    }
+  ]
+}

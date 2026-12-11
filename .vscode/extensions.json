@@ -1,0 +1,10 @@
+{
+  // 이 저장소를 열면 VS Code가 설치를 권해 주는 확장 목록
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+    "ms-azuretools.vscode-docker",
+    "bierner.markdown-mermaid"
+  ]
+}

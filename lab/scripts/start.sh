@@ -9,6 +9,8 @@ if [ ! -f /lab/workspace/pyproject.toml ]; then
   echo "✔ lab/starter를 lab/workspace로 복사했습니다."
 else
   echo "✔ lab/workspace가 이미 있습니다(그대로 둡니다)."
+  # 0장 연습문제 폴더가 나중에 추가됐을 수 있으니 없으면 채워 둔다.
+  [ -d /lab/workspace/py101 ] || { cp -r /lab/starter/py101 /lab/workspace/py101; echo "✔ 0장 연습문제(py101)를 복사했습니다."; }
 fi
 
 if [ -z "$(find /lab/drop -mindepth 1 -not -name .gitkeep -print -quit)" ]; then
