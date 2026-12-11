@@ -20,7 +20,7 @@ Dagster 코드에 자주 나오는 Python 문법을 측정 데이터 예제로 �
 
 **이미 1장 Lab까지 해 봤다면** 컨테이너만 켜져 있으면 됩니다. `lab/workspace/py101/` 폴더가 있는지 확인하세요.
 
-**처음이라면** 저장소의 `lab` 폴더에서 PowerShell로 다음 세 명령을 실행합니다. 각 명령이 무슨 일을 하는지는 1장에서 자세히 다루니, 지금은 따라 치기만 하면 됩니다. 처음 한 번은 이미지를 만드느라 몇 분 걸립니다.
+**처음이라면** 저장소 루트에서 PowerShell을 열고 다음 명령을 차례로 실행합니다. 각 명령이 무슨 일을 하는지는 1장에서 자세히 다루니, 지금은 따라 치기만 하면 됩니다. 처음 한 번은 이미지를 만드느라 몇 분 걸립니다.
 
 ```powershell
 cd lab
@@ -63,7 +63,11 @@ docker compose exec dagster bash /lab/scripts/test.sh ch00 -k "mean_cd or wafer_
 
 ### 2. 파일 열기
 
-VS Code에서 `lab/workspace/py101/` 폴더를 엽니다. 파일마다 함수의 docstring에 조건과 힌트가 적혀 있습니다. `raise NotImplementedError("TODO")` 줄을 지우고 그 자리에 코드를 씁니다.
+VS Code에서 **저장소 최상위 폴더**(`learn-dagster`)를 연 상태로, 탐색기에서 `lab/workspace/py101/` 폴더를 펼칩니다. 이 폴더만 따로 열지 않습니다. 저장소의 VS Code 설정(`.vscode/`)이 최상위 폴더를 기준으로 잡혀 있기 때문입니다.
+
+이 폴더는 저장소(git)에는 없습니다. "시작 상태"에서 실행한 `start.sh`가 `lab/starter/py101/`을 복사해 만든 **내 작업용 사본**입니다. 여기서 고친 내용이 `git pull`과 충돌하지 않도록 `lab/workspace/` 전체를 `.gitignore`에 넣어 두었습니다. 그래서 `git status`에 나타나지 않는 것이 정상입니다. 폴더가 없으면 "시작 상태"의 `start.sh`를 다시 실행하세요. 원본 템플릿(`lab/starter/py101/`)은 고치지 않습니다.
+
+파일마다 함수의 docstring에 조건과 힌트가 적혀 있습니다. `raise NotImplementedError("TODO")` 줄을 지우고 그 자리에 코드를 씁니다.
 
 `.venv`는 1장 Lab에서 만듭니다. 그 전에는 VS Code가 import에 밑줄을 그을 수도 있지만, 이 연습문제는 표준 라이브러리만 쓰므로 채점에는 영향이 없습니다.
 
