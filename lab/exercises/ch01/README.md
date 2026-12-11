@@ -189,6 +189,7 @@ docker compose exec dagster bash /lab/scripts/test.sh ch01
 - **`uv` 명령을 찾을 수 없습니다** → 설치 후 터미널을 새로 열었는지 확인하세요. VS Code 터미널이라면 VS Code를 다시 시작해야 할 수도 있습니다.
 - **`uv sync`가 패키지를 받다가 실패합니다** → 회사 프록시나 방화벽 때문일 수 있습니다. 잠시 뒤 다시 실행해 보고, 그래도 안 되면 이 단계는 건너뛰어도 됩니다. `.venv`가 없어도 실습 진행(컨테이너 실행, 채점)에는 지장이 없습니다.
 - **VS Code가 `.venv`를 못 찾습니다** → 저장소 최상위 폴더를 열었는지 확인하세요. 그래도 안 되면 Select Interpreter에서 **Enter interpreter path...**로 `lab\workspace\.venv\Scripts\python.exe`를 직접 지정하세요.
+- **VS Code 터미널에 "이 시스템에서 스크립트를 실행할 수 없으므로 ...Activate.ps1..."이라는 빨간 오류가 뜹니다** → VS Code가 `.venv`를 자동으로 켜려다가 Windows 11의 기본 PowerShell 실행 정책에 막힌 것입니다. 이 코스는 `.venv`를 켜지 않고 `.venv\Scripts\python.exe`를 직접 쓰므로 무시해도 됩니다. 메시지가 거슬리면 PowerShell에서 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 한 번 실행합니다(내 계정에서만 로컬 스크립트 실행을 허용).
 - 정답: [`lab/solutions/ch01/`](../../solutions/ch01/). 1장은 코드를 고치지 않으므로 정답은 starter와 같습니다. 작업 공간이 꼬였으면 `docker compose exec dagster bash /lab/scripts/catchup.sh ch01`로 처음 상태로 되돌릴 수 있습니다(기존 `src`는 `lab/.backup/`으로 옮겨집니다).
 
 ## 더 해 보기
