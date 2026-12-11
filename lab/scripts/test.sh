@@ -7,7 +7,10 @@ CH=${1:?"사용법: test.sh chNN [--solution] [pytest 옵션...]"}
 shift
 if [ "${1:-}" = "--solution" ]; then
   export PYTHONPATH="/lab/solutions/$CH/src"
+  [ "$CH" = "ch00" ] && export PYTHONPATH="/lab/solutions/ch00"
   shift
+elif [ "$CH" = "ch00" ]; then
+  export PYTHONPATH="/lab/workspace"   # 0장 연습문제는 lab/workspace/py101 에서 푼다
 fi
 cd /lab/tests
 exec pytest -q "$CH" "$@"
