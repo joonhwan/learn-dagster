@@ -37,6 +37,7 @@
 - dbt 연동. Dagster University dbt 과정은 쓰지 않는다.
 - Dagster+(유료 클라우드) 전용 기능: Insights, Alerts, 카탈로그 고급 기능, 문서의 Labs 섹션(Dagster+ AI, Issues, Connections, Webhooks), UI에서 컬럼 단위 계보를 보는 기능. 이런 기능이 있다는 사실만 책에서 한두 줄로 소개한다.
 - Kubernetes 배포. 책에서 개념과 링크만 소개한다.
+- Spark 실습. 팀은 실무에서 Spark를 쓸 계획이지만, 코스에서는 11장 책에 "규모가 커지면: Spark, Pipes로 확장하기" 절만 둔다. 필요해지면 나중에 학습 과정에 추가한다(사용자 결정). 실습 엔진은 pandas/pyarrow와 DuckDB다.
 - 실제 회사 데이터나 실제 장비 파일 포맷을 그대로 재현하는 것. 모두 가상 데이터를 쓴다.
 
 ### 안티 목표 (기술적으로는 돌아가도 실패로 보는 경우)
@@ -164,7 +165,7 @@ Dagster에서는 레이어를 asset key prefix와 group으로 나누고, Iceberg
 | 8 | 중급 | 자동화 | Schedule, Sensor, Declarative Automation(`AutomationCondition`), asset sensor | drop 폴더 sensor로 새 측정 파일 감지 → 해당 파티션 실행, MES 일일 schedule, Silver/Gold에 `eager` 조건 | 문서 Automate 전체, University Essentials L7·L9 |
 | 9 | 고급 | 믿을 수 있는 파이프라인 | asset check(`blocking=True`로 Silver/Gold 진입 막기), 스키마 변경 체크, Freshness policy(`dagster.yaml`에서 켜야 하는 Preview 기능), 단위 테스트와 mock, `context.log`, 컨테이너 안 코드 디버깅(VS Code + debugpy) | 스펙 이탈·누락 데이터를 막는 blocking check, freshness 설정, resource를 mock으로 바꾼 단위 테스트, VS Code 디버거를 컨테이너에 붙이기 | 문서 Test, Log & debug, Observe > Freshness, University Testing L3–6 |
 | 10 | 고급 | Components와 실무 프로젝트 구조 | Component 개념, YAML DSL, 커스텀 Component 만들기, 대규모 프로젝트 구성 | "장비 파일 수집기"를 커스텀 Component로 만들어 새 장비 추가를 YAML 하나로 끝내기. open-platform의 `[tool.dg]` 설정, defs 구조, 코드 로케이션 구성 읽기 | 문서 Build > Components, University ETL L7, open-platform(읽기 전용) |
-| 11 | 고급 | 운영 배포 | OSS 배포 구조(webserver, daemon, 코드 서버, Postgres 저장소), `dagster.yaml`, run launcher/coordinator, 동시성 제어, executor. Kubernetes와 Dagster+는 소개만 | compose `prod` profile로 서비스 분리해 띄워 보기, 동시성 제한 걸어 보기 | 문서 Deployment > OSS > Docker Compose, Operate(Run executors, Managing concurrency), dagster.yaml 레퍼런스 |
+| 11 | 고급 | 운영 배포 | OSS 배포 구조(webserver, daemon, 코드 서버, Postgres 저장소), `dagster.yaml`, run launcher/coordinator, 동시성 제어, executor. Kubernetes와 Dagster+는 소개만. 끝에 "규모가 커지면: Spark, Pipes로 확장하기" 절(책만) | compose `prod` profile로 서비스 분리해 띄워 보기, 동시성 제한 걸어 보기 | 문서 Deployment > OSS > Docker Compose, Operate(Run executors, Managing concurrency), dagster.yaml 레퍼런스 |
 
 책과 슬라이드 분량은 빌더에게 맡긴다. 기준은 "모임 1회(90~120분)에 한 챕터"다.
 
