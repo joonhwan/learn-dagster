@@ -1,0 +1,30 @@
+# Dagster 인스턴스 설정 (DAGSTER_HOME=/lab/docker/dagster)
+# 실행 기록, 이벤트 로그, 스케줄 상태를 Postgres에 저장한다.
+storage:
+  postgres:
+    postgres_db:
+      hostname:
+        env: DAGSTER_PG_HOST
+      db_name:
+        env: DAGSTER_PG_DB
+      username:
+        env: DAGSTER_PG_USER
+      password:
+        env: DAGSTER_PG_PASSWORD
+      port: 5432
+
+# 실행 로그와 중간 산출물은 컨테이너 안에 둔다(Windows bind mount는 느리다).
+local_artifact_storage:
+  module: dagster._core.storage.root
+  class: LocalArtifactStorage
+  config:
+    base_dir: /opt/dagster/storage
+
+compute_logs:
+  module: dagster._core.storage.local_compute_log_manager
+  class: LocalComputeLogManager
+  config:
+    base_dir: /opt/dagster/logs
+
+telemetry:
+  enabled: false

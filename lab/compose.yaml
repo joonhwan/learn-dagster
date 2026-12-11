@@ -1,0 +1,103 @@
+# Dagster 학습 코스 실습 환경
+#   docker compose up -d --build   → 전체 실행
+#   http://localhost:3000           → Dagster UI
+#   http://localhost:9001           → RustFS(S3) 콘솔 (fabadmin / fabadmin123)
+name: fablab
+
+x-lake-env: &lake-env
+  FABLAB_CATALOG_URI: http://iceberg-rest:8181
+  FABLAB_WAREHOUSE: s3://warehouse/
+  FABLAB_S3_ENDPOINT: http://rustfs:9000
+  AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+  AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  AWS_REGION: us-east-1
+
+x-dagster-env: &dagster-env
+  <<: *lake-env
+  MES_HOST: postgres
+  MES_PORT: "5432"
+  MES_DB: mes
+  MES_USER: ${POSTGRES_USER}
+  MES_PASSWORD: ${POSTGRES_PASSWORD}
+  DAGSTER_PG_HOST: postgres
+  DAGSTER_PG_DB: dagster
+  DAGSTER_PG_USER: ${POSTGRES_USER}
+  DAGSTER_PG_PASSWORD: ${POSTGRES_PASSWORD}
+  FABLAB_DROP_DIR: /lab/drop
+  DAGSTER_HOME: /lab/docker/dagster
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 3s
+      retries: 20
+
+  # S3 호환 오브젝트 스토리지 (Iceberg 데이터 파일이 저장되는 곳)
+  # MinIO가 커뮤니티 Docker 이미지 배포를 중단해서 MinIO 호환인 RustFS를 쓴다.
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports: ["9000:9000", "9001:9001"]
+    volumes:
+      - s3data:/data
+
+  # warehouse 버킷을 한 번 만들고 끝나는 보조 컨테이너
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on: [rustfs]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_REGION: us-east-1
+    entrypoint: ["/bin/sh", "/init/create_bucket.sh"]
+    volumes:
+      - ./docker/s3:/init:ro
+
+  iceberg-rest:
+    image: apache/iceberg-rest-fixture:1.10.0
+    depends_on:
+      s3-init: { condition: service_completed_successfully }
+    user: root
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_REGION: us-east-1
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://rustfs:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      # 카탈로그 정보를 볼륨의 SQLite 파일에 저장해서 재시작해도 테이블이 남게 한다.
+      CATALOG_URI: jdbc:sqlite:file:/catalog/iceberg_catalog.db
+      CATALOG_JDBC_USER: user
+      CATALOG_JDBC_PASSWORD: password
+    ports: ["8181:8181"]
+    volumes:
+      - catalogdata:/catalog
+
+  dagster:
+    build: ./docker/dagster
+    depends_on:
+      postgres: { condition: service_healthy }
+      iceberg-rest: { condition: service_started }
+    environment: *dagster-env
+    working_dir: /lab/workspace
+    ports: ["3000:3000", "5678:5678"]
+    volumes:
+      - ./:/lab
+
+volumes:
+  pgdata:
+  s3data:
+  catalogdata:
