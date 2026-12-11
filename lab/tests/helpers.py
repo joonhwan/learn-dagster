@@ -25,11 +25,13 @@ def key(s: str) -> dg.AssetKey:
     return dg.AssetKey.from_user_string(s)
 
 
-def run(defs: dg.Definitions, selection: list[str], partition: str | None = None) -> dg.ExecuteInProcessResult:
+def run(defs: dg.Definitions, selection: list[str], partition: str | None = None,
+        run_config: dict | None = None) -> dg.ExecuteInProcessResult:
     job = defs.resolve_implicit_global_asset_job_def()
     return job.execute_in_process(
         asset_selection=[key(s) for s in selection],
         partition_key=partition,
+        run_config=run_config,
         instance=dg.DagsterInstance.ephemeral(),
         raise_on_error=False,
     )
@@ -44,6 +46,17 @@ def metadata_of(result: dg.ExecuteInProcessResult, asset: str) -> dict:
         if e.asset_key == key(asset):
             return dict(e.materialization.metadata)
     raise KeyError(asset)
+
+
+def partition_for(defs: dg.Definitions, day: str = "2026-12-01") -> str | None:
+    """Bronze가 파티션돼 있으면(7장 이후) 날짜 파티션 키를, 아니면 None을 돌려준다."""
+    assets_def = defs.resolve_assets_def(key("bronze/cd_measurements"))
+    return day if assets_def.partitions_def is not None else None
+
+
+def mes_keys(defs: dg.Definitions) -> list[str]:
+    return sorted(k.to_user_string() for k in defs.resolve_all_asset_keys()
+                  if k.to_user_string().startswith("bronze/mes_"))
 
 
 def table(catalog, name: str):

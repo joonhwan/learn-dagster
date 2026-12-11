@@ -1,0 +1,6 @@
+# webserver와 daemon이 사용자 코드를 찾는 곳: 코드 서버(gRPC) 주소
+load_from:
+  - grpc_server:
+      host: prod-codeserver
+      port: 4000
+      location_name: fablab

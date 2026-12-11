@@ -113,6 +113,39 @@ services:
     volumes:
       - ./:/lab
 
+  # ── 11장: 운영형 배포 (docker compose --profile prod up -d) ──────────────
+  # 개발용 dg dev(위 dagster 서비스)는 프로세스 하나에 모든 것을 띄우지만,
+  # 운영에서는 코드 서버, 웹서버, 데몬을 따로 띄워 각각 재시작/확장할 수 있게 한다.
+  prod-codeserver:
+    profiles: ["prod"]
+    build: ./docker/dagster
+    entrypoint: ["bash", "/lab/docker/prod/run.sh", "codeserver"]
+    environment: &prod-env
+      <<: *dagster-env
+      DAGSTER_HOME: /lab/docker/prod
+      DAGSTER_PG_DB: dagster_prod
+    working_dir: /lab/workspace
+    volumes: ["./:/lab"]
+    depends_on:
+      catalog-init: { condition: service_completed_successfully }
+
+  prod-webserver:
+    profiles: ["prod"]
+    build: ./docker/dagster
+    entrypoint: ["bash", "/lab/docker/prod/run.sh", "webserver"]
+    environment: *prod-env
+    ports: ["3001:3000"]
+    volumes: ["./:/lab"]
+    depends_on: [prod-codeserver]
+
+  prod-daemon:
+    profiles: ["prod"]
+    build: ./docker/dagster
+    entrypoint: ["bash", "/lab/docker/prod/run.sh", "daemon"]
+    environment: *prod-env
+    volumes: ["./:/lab"]
+    depends_on: [prod-codeserver]
+
 volumes:
   pgdata:
   s3data:

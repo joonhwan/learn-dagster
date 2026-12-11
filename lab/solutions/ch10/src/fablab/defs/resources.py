@@ -35,8 +35,8 @@ class DropZone(dg.ConfigurableResource):
     def files(self, kind: str, day: str) -> list[Path]:
         return sorted(p for p in Path(self.root, kind).glob(f"*/{day}/*") if p.is_file())
 
-    def all_files(self) -> list[Path]:
-        return sorted(p for p in Path(self.root).glob("*/*/*/*") if p.is_file())
+    def all_files(self, kind: str = "*") -> list[Path]:
+        return sorted(p for p in Path(self.root).glob(f"{kind}/*/*/*") if p.is_file())
 
 
 @dg.definitions
