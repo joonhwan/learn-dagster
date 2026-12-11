@@ -20,3 +20,12 @@ site/
 Thumbs.db
 .superpowers/
 .playwright-mcp/
+
+# DAGSTER_HOME 안에 Dagster가 만드는 상태 파일 (UI 첫 방문 안내 등)
+lab/docker/*/.nux/
+lab/docker/*/.telemetry/
+lab/docker/*/history/
+lab/docker/*/schedules/
+lab/docker/*/storage/
+lab/docker/*/logs/
+lab/docker/*/.logs_queue/
