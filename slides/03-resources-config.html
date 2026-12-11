@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03. Resources와 Config — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">03</div>
+  <h1>Resources와 Config</h1>
+  <div class="subtitle">외부 연결은 resource로, 실행마다 바뀌는 값은 config로</div>
+  <div class="meta"><span class="level beginner">초급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li><code>dg.ConfigurableResource</code>로 MES DB와 drop 폴더 연결</li>
+    <li><code>dg.EnvVar</code>: 왜 <code>os.environ</code>이 아닌가</li>
+    <li><code>@dg.definitions</code>로 등록, 인자로 주입</li>
+    <li><code>dg.Config</code>: 장비·날짜를 실행할 때 고르기</li>
+    <li>같은 코드, 환경마다 다른 설정</li>
+  </ul>
+  <aside class="notes">2장에서는 asset 안에서 환경 변수를 직접 읽었습니다. 오늘은 그걸 resource로 빼내고, MES DB까지 연결합니다. 그리고 실행할 때마다 장비와 날짜를 고를 수 있게 config를 붙입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">문제</span>
+  <h2>2장 코드의 불편한 점</h2>
+<pre><code class="language-python" data-trim>
+def drop_dir() -&gt; Path:
+    # 3장에서 resource로 바꾸기 전까지는 환경 변수를 직접 읽는다.
+    return Path(os.environ.get("FABLAB_DROP_DIR", "/lab/drop"))
+</code></pre>
+  <ul>
+    <li>DB까지 붙이면 접속 정보 읽는 코드가 asset마다 생긴다</li>
+    <li>어떤 asset이 어떤 외부 시스템을 쓰는지 UI에서 안 보인다</li>
+    <li>테스트 폴더·테스트 DB로 바꾸기 어렵다</li>
+    <li>"오늘은 CDSEM-01만" 같은 요청에 코드를 고쳐야 한다</li>
+  </ul>
+  <aside class="notes">동작은 하지만 파이프라인이 커지면 문제가 됩니다. 바깥 세계와 연결되는 지점이 코드 곳곳에 흩어지고, 테스트할 때 바꿔 끼우기가 어렵습니다. 여러분 프로젝트에서 연결 문자열을 어떻게 관리하는지 떠올려 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>resource와 config는 다르다</h2>
+  <table>
+    <tr><th></th><th>resource</th><th>run config</th></tr>
+    <tr><td>무엇</td><td>외부 시스템 연결</td><td>이번 실행의 선택값</td></tr>
+    <tr><td>언제 정해지나</td><td>배포 환경마다 한 번</td><td>run을 시작할 때마다</td></tr>
+    <tr><td>예</td><td>MES 접속 정보, drop 폴더</td><td>장비 <code>CDSEM-01</code>, 날짜 <code>2026-12-02</code></td></tr>
+    <tr><td>C#</td><td>DI 서비스 + <code>IOptions&lt;T&gt;</code></td><td>메서드 인자, 명령행 옵션</td></tr>
+  </table>
+  <aside class="notes">둘을 구분하는 게 오늘의 출발점입니다. resource는 환경마다 정해지는 연결이고, config는 실행할 때마다 고르는 값입니다. 헷갈리면 "운영자가 정하나, 실행하는 사람이 고르나"로 구분하면 됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>MES DB resource</h2>
+<pre class="small"><code class="language-python" data-trim data-line-numbers="1|4-8|10-15">
+class MesDatabase(dg.ConfigurableResource):
+    """가상 MES/측정 DB(Postgres)."""
+
+    host: str
+    port: int = 5432
+    dbname: str
+    user: str
+    password: str
+
+    def query(self, sql: str) -&gt; pd.DataFrame:
+        with psycopg.connect(host=self.host, port=self.port, dbname=self.dbname,
+                             user=self.user, password=self.password) as conn:
+            cur = conn.execute(sql)
+            columns = [d.name for d in cur.description]
+            return pd.DataFrame(cur.fetchall(), columns=columns)
+</code></pre>
+  <ul>
+    <li>필드 = 설정값 (pydantic: 선언만으로 생성자·타입 검사)</li>
+    <li>메서드 = 기능. asset은 <code>mes.query(...)</code>만 부른다</li>
+  </ul>
+  <aside class="notes">설정 클래스와 그 설정을 쓰는 서비스를 한 클래스로 합친 모양입니다. 0장에서 본 pydantic과 with가 그대로 나옵니다. asset 쪽은 접속 정보를 전혀 몰라도 됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>drop 폴더 resource</h2>
+<pre class="small"><code class="language-python" data-trim>
+class DropZone(dg.ConfigurableResource):
+    """장비가 측정 파일을 떨어뜨리는 폴더. 구조: &lt;root&gt;/&lt;종류&gt;/&lt;장비&gt;/&lt;YYYY-MM-DD&gt;/&lt;파일&gt;"""
+
+    root: str
+
+    def files(self, kind: str, day: str) -&gt; list[Path]:
+        return sorted(p for p in Path(self.root, kind).glob(f"*/{day}/*") if p.is_file())
+
+    def all_files(self, kind: str = "*") -&gt; list[Path]:
+        return sorted(p for p in Path(self.root).glob(f"{kind}/*/*/*") if p.is_file())
+</code></pre>
+  <div class="tip">폴더 구조에 대한 지식을 한 곳에 → 구조가 바뀌면 여기만, 테스트에선 임시 폴더를 넣기만</div>
+  <aside class="notes">폴더 하나를 굳이 resource로 만드는 이유는 파일이 어디에 어떤 구조로 떨어지는지 아는 코드를 한 곳에 모으려는 것입니다. files 메서드는 7장에서 날짜 파티션을 만들 때 씁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">등록</span>
+  <h2><code>@dg.definitions</code>로 등록</h2>
+<pre class="small"><code class="language-python" data-trim data-line-numbers="1|4-11|12">
+@dg.definitions
+def resources() -&gt; dg.Definitions:
+    return dg.Definitions(
+        resources={
+            "mes": MesDatabase(
+                host=dg.EnvVar("MES_HOST"),
+                port=dg.EnvVar.int("MES_PORT"),
+                dbname=dg.EnvVar("MES_DB"),
+                user=dg.EnvVar("MES_USER"),
+                password=dg.EnvVar("MES_PASSWORD"),
+            ),
+            "drop_zone": DropZone(root=dg.EnvVar("FABLAB_DROP_DIR")),
+        }
+    )
+</code></pre>
+  <ul>
+    <li><code>load_from_defs_folder</code>가 이 함수도 찾아서 합친다</li>
+    <li>≈ <code>builder.Services.AddSingleton(...)</code>, 단 키는 <strong>문자열 이름</strong></li>
+  </ul>
+  <aside class="notes">defs 폴더의 resources.py에 이 함수를 두면 definitions.py는 고칠 필요가 없습니다. 여기서 정한 이름 mes와 drop_zone이 중요합니다. asset이 이 이름으로 resource를 받습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">핵심</span>
+  <h2><code>dg.EnvVar</code> vs <code>os.environ</code></h2>
+  <div class="cols">
+    <div class="box">
+      <h3><code>os.environ["MES_PASSWORD"]</code></h3>
+      <ul>
+        <li>정의를 불러오는 순간 값을 읽어 박아 넣는다</li>
+        <li>UI에 <strong>값</strong>이 그대로 보인다</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3><code>dg.EnvVar("MES_PASSWORD")</code></h3>
+      <ul>
+        <li>이름만 기억: <code>{"env": "MES_PASSWORD"}</code></li>
+        <li><strong>run이 시작될 때</strong> 값을 읽는다</li>
+        <li>UI에는 <strong>이름</strong>만 보인다</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note"><code>port: int</code>에는 <code>dg.EnvVar.int(...)</code>. <code>str(EnvVar)</code>는 일부러 오류를 낸다</div>
+  <aside class="notes">결과는 같아 보이지만 값을 읽는 시점과 UI 노출이 다릅니다. 1장의 dagster.yaml에서 본 env 키와 같은 방식입니다. 특히 비밀번호가 UI에 드러나지 않는다는 점이 실무에서 중요합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">실습 환경</span>
+  <h2>환경 변수는 compose가 넣는다</h2>
+<pre><code class="language-yaml" data-trim>
+x-dagster-env: &amp;dagster-env
+  &lt;&lt;: *lake-env
+  MES_HOST: postgres
+  MES_PORT: "5432"
+  MES_DB: mes
+  MES_USER: ${POSTGRES_USER}
+  MES_PASSWORD: ${POSTGRES_PASSWORD}
+  FABLAB_DROP_DIR: /lab/drop
+</code></pre>
+  <ul>
+    <li><code>postgres</code> = Compose 서비스 이름 = 호스트 이름</li>
+    <li><code>${POSTGRES_USER}</code> ← <code>lab/.env</code></li>
+  </ul>
+  <aside class="notes">lab/compose.yaml의 일부입니다. 중간 몇 줄은 생략했습니다. 같은 Compose 안의 컨테이너끼리는 서비스 이름으로 서로를 찾습니다. 비밀번호는 lab/.env에서 채워지는데, 실습 환경이라 기본값을 그대로 둔 것이고 실무에서는 비밀 관리 도구를 씁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">핵심</span>
+  <h2>인자 이름 + 타입 = 주입</h2>
+<pre><code class="language-python" data-trim>
+@dg.asset(description="MES DB의 로트 정보")
+def mes_lots(mes: MesDatabase) -&gt; pd.DataFrame:
+    return mes.query("SELECT lot_id, product, recipe_id FROM lots")
+</code></pre>
+  <table>
+    <tr><th>인자</th><th>넣어 주는 것</th><th>기준</th></tr>
+    <tr><td><code>context: dg.AssetExecutionContext</code></td><td>실행 정보</td><td>첫 인자, 이름 <code>context</code></td></tr>
+    <tr><td><code>config: MeasurementFilter</code></td><td>run config</td><td>이름이 꼭 <code>config</code></td></tr>
+    <tr><td><code>mes: MesDatabase</code></td><td>resource</td><td>타입으로 알아보고 이름 <code>"mes"</code>로 찾음</td></tr>
+    <tr><td><code>cd_files: list[str]</code></td><td>상류 asset 값</td><td>이름</td></tr>
+  </table>
+  <aside class="notes">0장에서 타입 힌트가 동작을 바꾼다고 한 게 여기입니다. 타입이 ConfigurableResource를 상속한 클래스면 resource를 달라는 뜻이고, 등록한 이름으로 찾습니다. 그 밖의 타입이면 2장처럼 상류 asset으로 해석합니다. 이름을 틀리면 dg check defs가 잡아 줍니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">계보</span>
+  <h2>MES 데이터가 그래프에 들어온다</h2>
+  <pre class="mermaid">
+flowchart LR
+  cd_files --&gt; cd_measurements --&gt; wafer_overview
+  defects --&gt; wafer_overview
+  mes_lots --&gt; wafer_overview
+  </pre>
+  <ul>
+    <li>마지막 줄 <code>overview.merge(mes_lots[["lot_id", "product"]], ...)</code></li>
+    <li><code>wafer_overview</code>에 <code>product</code>(<code>DRAM-A</code>, <code>NAND-B</code>) 컬럼이 생긴다</li>
+    <li>resource는 그래프 노드가 아니다 → Deployment → workspace → Resources에서 확인</li>
+  </ul>
+  <aside class="notes">장비 파일과 MES DB라는 서로 다른 원천이 처음으로 한 asset에서 만납니다. 마지막 줄 하나로 제품 이름을 붙입니다. 6장에서는 이 원천들도 계보 그래프에 올립니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">Config</span>
+  <h2>실행할 때 고르는 값</h2>
+<pre class="small"><code class="language-python" data-trim data-line-numbers="1-5|8-9|10-15">
+class MeasurementFilter(dg.Config):
+    """실행할 때 고를 수 있는 값. 비워 두면 전체 파일을 읽는다."""
+
+    tool: str | None = None  # 예: "CDSEM-01"
+    day: str | None = None  # 예: "2026-12-01"
+
+
+@dg.asset(description="drop 폴더에 떨어진 CD-SEM 측정 파일 경로 목록")
+def cd_files(config: MeasurementFilter, drop_zone: DropZone) -&gt; list[str]:
+    files = drop_zone.all_files("cdsem")
+    if config.tool:
+        files = [p for p in files if p.parent.parent.name == config.tool]
+    if config.day:
+        files = [p for p in files if p.parent.name == config.day]
+    return [str(p) for p in files]
+</code></pre>
+  <aside class="notes">dg.Config도 pydantic 모델입니다. 기본값이 모두 None이라 아무것도 넣지 않으면 전체 파일을 읽습니다. 인자 이름은 반드시 config여야 합니다. 경로가 장비, 날짜, 파일 순서라서 parent와 parent.parent로 날짜와 장비 폴더 이름을 꺼냅니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">UI</span>
+  <h2>Launchpad로 config 넣기</h2>
+  <div class="cols">
+    <div>
+<pre><code class="language-yaml" data-trim>
+ops:
+  cd_files:
+    config:
+      tool: CDSEM-01
+      day: "2026-12-02"
+</code></pre>
+    </div>
+    <div class="box">
+      <h3>여는 법</h3>
+      <ul>
+        <li>Materialize 옆 화살표 → <strong>Open launchpad</strong></li>
+        <li>또는 Shift + Materialize</li>
+        <li>필드 자동완성, 틀린 필드는 빨간 표시</li>
+      </ul>
+    </div>
+  </div>
+  <ul>
+    <li><code>ops</code>: asset 하나가 op 하나로 실행된다. op 이름 = asset 이름</li>
+    <li><code>day</code>는 따옴표로 감싸 문자열로</li>
+  </ul>
+  <aside class="notes">그냥 Materialize를 누르면 기본값으로 실행됩니다. config를 넣으려면 Launchpad를 여세요. 버전에 따라 메뉴 모양이 조금 다를 수 있습니다. 실행한 run을 열면 어떤 config가 들어갔는지 기록돼 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">CLI</span>
+  <h2><code>dg launch --config-json</code></h2>
+<pre class="small"><code class="language-bash" data-trim>
+# 컨테이너 셸 안에서 (docker compose exec dagster bash)
+dg launch --assets cd_files --config-json '{"ops": {"cd_files": {"config": {"tool": "CDSEM-01", "day": "2026-12-02"}}}}'
+</code></pre>
+<pre class="small"><code class="language-python" data-trim>
+# 채점 테스트 (s03_config.py)
+config = {"ops": {"cd_files": {"config": {"tool": "CDSEM-01", "day": "2026-12-02"}}}}
+result = run(defs, ["cd_files"], run_config=config)
+</code></pre>
+  <div class="warn">없는 장비·날짜 → <code>cd_files</code>는 빈 목록 → 하류 <code>pd.concat</code>이 "No objects to concatenate"</div>
+  <aside class="notes">구조는 Launchpad YAML과 같고 JSON으로 쓸 뿐입니다. PowerShell에서 바로 치면 따옴표가 꼬이기 쉬우니 컨테이너 셸 안에서 실행하세요. 이렇게 실행한 run도 UI의 Runs에 남습니다. 경고 상자의 오류는 Lab에서 자주 만나니 미리 짚어 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">환경별 설정</span>
+  <h2>같은 코드, 다른 환경 변수</h2>
+  <table>
+    <tr><th>환경</th><th>어디서</th><th>무엇이 달라지나</th></tr>
+    <tr><td>개발</td><td><code>compose.yaml</code> <code>*dagster-env</code></td><td><code>MES_DB=mes</code>, <code>/lab/drop</code></td></tr>
+    <tr><td>테스트</td><td><code>conftest.py</code> <code>monkeypatch.setenv</code></td><td><code>MES_DB=mes_test</code>, 임시 폴더</td></tr>
+    <tr><td>운영(11장)</td><td><code>prod-*</code> 서비스 <code>*prod-env</code></td><td><code>DAGSTER_PG_DB=dagster_prod</code></td></tr>
+  </table>
+  <div class="statement">코드는 <span class="hl">"어디서 읽을지"</span>만 안다</div>
+  <aside class="notes">채점 테스트가 바로 이 방식으로 돌아갑니다. 테스트가 환경 변수만 바꾸면 우리 코드는 한 줄도 고치지 않고 테스트 DB와 임시 폴더에 연결됩니다. 접속 정보를 코드에 적지 않고 환경 변수에서 가져오게 해 두었기 때문에 가능한 일입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">테스트</span>
+  <h2>resource는 평범한 클래스</h2>
+<pre class="small"><code class="language-python" data-trim>
+mes = MesDatabase(host=os.environ["MES_HOST"], port=int(os.environ["MES_PORT"]), dbname=os.environ["MES_DB"],
+                  user=os.environ["MES_USER"], password=os.environ["MES_PASSWORD"])
+df = mes.query("SELECT count(*) AS n FROM lots")
+</code></pre>
+  <ul>
+    <li>Dagster 없이 직접 만들어 시험할 수 있다 (채점 <code>s03_resources.py</code>)</li>
+    <li>9장: <code>query</code>를 가짜로 바꿔(mock) DB 없이 asset 테스트</li>
+  </ul>
+  <aside class="notes">테스트에서는 Dagster가 아니라 테스트 코드가 resource를 직접 만들기 때문에 os.environ으로 값을 넣었습니다. resource가 평범한 클래스라서 이렇게 떼어 시험할 수 있다는 게 요점입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">더 나아가기</span>
+  <h2>resource 종류를 바꾸고 싶다면</h2>
+  <ul>
+    <li>개발은 로컬 폴더, 운영은 S3 → <code>resources()</code> 안에서 환경을 보고 다른 인스턴스 등록</li>
+    <li>asset은 <code>drop_zone.all_files(...)</code>만 쓰므로 그대로</li>
+    <li>4장 IO manager: "저장 위치"를 맡는 특별한 resource. <code>"io_manager"</code> 하나 등록으로 Iceberg로</li>
+  </ul>
+  <div class="discuss"><strong>토론</strong>: 우리 시스템에서 resource로 뺄 만한 외부 연결은? 실행마다 고르고 싶은 값은?</div>
+  <aside class="notes">실습에서는 다루지 않지만 resource 교체가 asset 코드를 건드리지 않는다는 점이 핵심입니다. 4장의 IO manager도 같은 생각입니다. 토론 질문으로 각자 실무 시스템을 대입해 보세요.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li>resource = 외부 연결. 필드는 설정값, 메서드는 기능</li>
+    <li><code>@dg.definitions</code>에 이름과 함께 등록 → 자동으로 합쳐진다</li>
+    <li><code>dg.EnvVar</code>: run 시작 때 읽고, UI엔 이름만</li>
+    <li>주입: 타입으로 resource인지 알아보고, 이름으로 찾는다</li>
+    <li>config = 실행마다 고르는 값. 인자 이름 <code>config</code>, <code>{"ops": {...}}</code></li>
+    <li>같은 코드가 환경 변수만 바꿔 개발 · 테스트 · 운영에서 돈다</li>
+  </ul>
+  <aside class="notes">여섯 줄을 같이 읽고 질문을 받습니다. resource와 config의 차이, 그리고 EnvVar가 값 대신 환경 변수 이름을 기억한다는 점을 다시 한 번 확인하세요.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>MES resource 만들고 config로 장비·날짜 고르기</strong> — <code>lab/exercises/ch03/README.md</code>
+    <ol>
+      <li><code>defs/resources.py</code>: <code>MesDatabase</code>, <code>DropZone</code>, <code>resources()</code></li>
+      <li><code>measurements.py</code>: resource 주입, <code>mes_lots</code>, <code>product</code> 컬럼</li>
+      <li><code>MeasurementFilter</code> → Launchpad와 <code>dg launch --config-json</code></li>
+      <li>채점: <code>docker compose exec dagster bash /lab/scripts/test.sh ch03</code></li>
+    </ol>
+  </div>
+  <aside class="notes">Lab은 40분 정도 걸립니다. resources.py를 먼저 만들고 dg check defs로 확인한 뒤 asset을 고치는 순서가 편합니다. 막히면 catchup.sh ch03으로 정답 상태로 맞춘 뒤 다음 장으로 넘어가도 됩니다.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>

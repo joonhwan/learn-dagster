@@ -222,7 +222,7 @@ flowchart LR
     defects --> wafer_overview
 ```
 
-UI(http://localhost:3000)의 **Assets > Global asset lineage**에 들어가면 이 그림을 Dagster가 직접 그려 준다. 우리가 그림을 따로 그린 적은 없다. 함수 인자 이름에서 의존성을 읽어 그래프를 만든 것이다. 이렇게 "이 데이터가 어디서 왔고 어디로 가는가"를 보여 주는 그래프를 **계보(lineage)** 라고 한다. 6장에서 원천 시스템과 컬럼 단위 정보까지 이 그래프에 채워 넣는다.
+UI(http://localhost:3000)의 **Lineage**(화면 제목은 Global asset lineage)에 들어가면 이 그림을 Dagster가 직접 그려 준다. 우리가 그림을 따로 그린 적은 없다. 함수 인자 이름에서 의존성을 읽어 그래프를 만든 것이다. 이렇게 "이 데이터가 어디서 왔고 어디로 가는가"를 보여 주는 그래프를 **계보(lineage)** 라고 한다. 6장에서 원천 시스템과 컬럼 단위 정보까지 이 그래프에 채워 넣는다.
 
 그래프에서 해 볼 것:
 
@@ -243,10 +243,10 @@ UI 없이도 같은 일을 할 수 있다. 컨테이너 안의 `/lab/workspace`�
 dg check defs      # 정의를 모두 불러올 수 있는지 검사
 dg list defs       # asset 목록, 그룹, 의존성, 설명을 표로 출력
 dg launch --assets "cd_files,cd_measurements,defects,wafer_overview"   # 네 asset을 한 run으로 실행
-dg launch --assets "+wafer_overview"     # wafer_overview와 바로 위 상류까지
+dg launch --assets '+key:"wafer_overview"'    # wafer_overview와 모든 상류
 ```
 
-`--assets`에는 asset 선택(selection) 문법을 쓴다. `+wafer_overview`는 "wafer_overview와 한 단계 위 상류", `*wafer_overview`는 "모든 상류"라는 뜻이다. 6장에서 계보로 영향도를 분석할 때 이 문법을 더 자세히 쓴다.
+`--assets`에는 asset 선택(selection) 문법을 쓴다. `key:"wafer_overview"`는 asset 하나를, 앞에 붙은 `+`는 "모든 상류까지"를, `1+`는 "한 단계 위 상류까지"를 뜻한다. 뒤에 붙이면(`key:"cd_files"+`) 하류 방향이 된다. 문서나 예전 코드에서 `+wafer_overview`처럼 `key:` 없이 쓴 짧은 형태를 볼 수 있는데, 이 형태에서는 `+`가 한 단계, `*`가 모든 단계라 뜻이 다르다. 이 코스는 `key:` 형태만 쓴다. 6장에서 계보로 영향도를 분석할 때 이 문법을 더 자세히 쓴다.
 
 | 명령 | 언제 쓰나 |
 |---|---|

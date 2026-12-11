@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>00. Python 101 for Dagster — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">00</div>
+  <h1>Python 101 for Dagster</h1>
+  <div class="subtitle">C#·TS 눈으로 읽는 Dagster 코드의 Python 문법</div>
+  <div class="meta"><span class="level beginner">초급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li>모듈·패키지·import, 가상환경과 uv</li>
+    <li>타입 힌트, 컴프리헨션, f-string</li>
+    <li>키워드 인자, <code>*</code>, <code>**kwargs</code>, <code>**dict</code></li>
+    <li>데코레이터, <code>with</code>, <code>yield</code></li>
+    <li>dataclass·pydantic, pandas 맛보기</li>
+  </ul>
+  <aside class="notes">Python 문법을 처음부터 배우는 시간이 아닙니다. Dagster 코드에 실제로 나오는데 C#이나 TS 눈으로 보면 낯선 것만 골랐습니다. 각 주제마다 C#·TS에서 비슷한 것을 먼저 떠올리고 넘어가겠습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">모듈</span>
+  <h2>파일 하나 = 모듈 하나</h2>
+  <div class="cols wide-left">
+    <div>
+<pre><code class="language-python" data-trim>
+import dagster as dg          # TS: import * as dg from "dagster"
+import pandas as pd
+from pathlib import Path
+from fablab.lib.parsers import parse_cd_file
+</code></pre>
+    </div>
+    <div class="box">
+      <h3>규칙</h3>
+      <ul>
+        <li>폴더 경로 = 모듈 이름 (<code>fablab.lib.parsers</code>)</li>
+        <li><code>__init__.py</code> 있는 폴더 = 패키지</li>
+        <li><code>python -m datagen</code> ≈ <code>dotnet run</code></li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">C#은 파일 위치와 네임스페이스가 따로 놀 수 있지만 Python은 폴더 경로가 곧 모듈 이름입니다. TS의 ES 모듈과 더 비슷한데, 상대 경로보다 패키지 이름부터 쓰는 절대 경로를 주로 씁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">모듈</span>
+  <h2>import하면 파일이 실행된다</h2>
+  <div class="statement">import = 파일을 <span class="hl">위에서부터 한 번</span> 실행</div>
+  <ul>
+    <li>파일 맨 바깥의 코드는 import하는 순간 돈다</li>
+    <li>두 번째 import부터는 만들어 둔 모듈을 다시 쓴다</li>
+    <li>Dagster: <code>defs/</code> 파일을 전부 import → 실행 중에 <code>@dg.asset</code>이 정의를 만든다</li>
+  </ul>
+  <aside class="notes">C# 개발자가 가장 놀라는 부분입니다. using은 아무것도 실행하지 않지만 Python의 import는 파일을 실행합니다. 2장에서 defs 폴더에 파일을 두기만 하면 asset이 등록되는 이유가 바로 이것입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">환경</span>
+  <h2>uv = npm + NuGet + nvm</h2>
+  <table>
+    <tr><th>하는 일</th><th>npm</th><th>.NET</th><th>uv</th></tr>
+    <tr><td>의존성 목록</td><td><code>package.json</code></td><td><code>.csproj</code></td><td><code>pyproject.toml</code></td></tr>
+    <tr><td>잠금 파일</td><td><code>package-lock.json</code></td><td><code>packages.lock.json</code></td><td><code>uv.lock</code></td></tr>
+    <tr><td>설치 위치</td><td><code>node_modules/</code></td><td>캐시 + <code>bin/</code></td><td><code>.venv/</code></td></tr>
+    <tr><td>목록대로 설치</td><td><code>npm install</code></td><td><code>dotnet restore</code></td><td><code>uv sync</code></td></tr>
+    <tr><td>도구 한 번 실행</td><td><code>npx</code></td><td><code>dotnet tool run</code></td><td><code>uvx</code></td></tr>
+  </table>
+  <div class="note">pip 기본값은 컴퓨터 전체에 설치 → 프로젝트끼리 버전 충돌 → 프로젝트마다 <strong>가상환경</strong></div>
+  <aside class="notes">Python은 기본 설정 그대로 설치하면 컴퓨터 전체가 패키지를 공유합니다. 그래서 프로젝트마다 .venv라는 가상환경을 만듭니다. node_modules에 Node 런타임 연결까지 들어 있다고 생각하면 됩니다. uv 하나가 이 일을 모두 처리합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">환경</span>
+  <h2>이 코스의 가상환경은 두 개</h2>
+  <pre class="mermaid">
+flowchart LR
+  subgraph HOST["Windows 호스트"]
+    VS["VS Code"] --&gt; HV["lab/workspace/.venv"]
+  end
+  subgraph CT["dagster 컨테이너 (Linux)"]
+    DG["dg dev, 채점"] --&gt; CV["/opt/venv"]
+  end
+  SRC["lab/workspace/src"] --- VS
+  SRC --- DG
+  </pre>
+  <ul>
+    <li>호스트 <code>.venv</code>: 자동완성·타입 검사만. 1장 Lab에서 직접 만든다</li>
+    <li>컨테이너 <code>/opt/venv</code>: 실행은 항상 여기서</li>
+  </ul>
+  <aside class="notes">Windows에서 만든 .venv에는 Windows 실행 파일이 들어 있어서 Linux 컨테이너에서는 쓸 수 없습니다. 그래서 둘을 나눴습니다. 소스 폴더는 양쪽이 같은 파일을 봅니다. 실제로 만드는 건 1장 Lab에서 합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">타입</span>
+  <h2>타입 힌트: TS와 닮은 꼴</h2>
+<pre><code class="language-python" data-trim>
+def mean_cd(values: list[float | None]) -&gt; float:
+    """None(결측)을 빼고 평균을 구한다."""
+    present = [v for v in values if v is not None]
+    return sum(present) / len(present)
+</code></pre>
+  <table>
+    <tr><th>Python</th><th>TypeScript</th><th>C#</th></tr>
+    <tr><td><code>list[str]</code></td><td><code>string[]</code></td><td><code>List&lt;string&gt;</code></td></tr>
+    <tr><td><code>dict[str, str]</code></td><td><code>Record&lt;string, string&gt;</code></td><td><code>Dictionary&lt;string, string&gt;</code></td></tr>
+    <tr><td><code>str | None</code></td><td><code>string | null</code></td><td><code>string?</code></td></tr>
+  </table>
+  <aside class="notes">읽는 법은 TS와 거의 같습니다. 함수 아래 삼중 따옴표 문자열은 docstring으로, C#의 XML 문서 주석에 해당합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">타입</span>
+  <h2>검사는 안 하는데, 읽는 쪽이 있다</h2>
+  <div class="cols">
+    <div class="box">
+      <h3>Python 자체</h3>
+      실행할 때 타입을 검사하지 않는다. 검사는 VS Code(Pylance)가 한다
+    </div>
+    <div class="box">
+      <h3>라이브러리</h3>
+      타입 힌트가 실행 중에도 남아 있어서 <strong>읽고 동작을 바꾼다</strong>
+    </div>
+  </div>
+  <ul>
+    <li>2장: 반환 타입을 UI에 보여 준다</li>
+    <li>3장: 인자 타입이 <code>ConfigurableResource</code>면 resource, <code>Config</code>면 실행 설정</li>
+  </ul>
+  <div class="warn">Dagster 코드의 타입 힌트는 주석이 아니라 <strong>동작을 정하는 선언</strong></div>
+  <aside class="notes">TS 타입은 컴파일하면 지워지지만 Python 타입 힌트는 실행 중에도 남습니다. Dagster와 pydantic은 그걸 읽어서 동작을 정합니다. 그래서 Dagster 코드에서는 타입 힌트를 빼먹으면 동작이 달라질 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">문법</span>
+  <h2>컴프리헨션 = 한 줄짜리 LINQ</h2>
+<pre><code class="language-python" data-trim>
+present = [v for v in values if v is not None]     # Where
+flags = [lsl &lt;= v &lt;= usl for v in values]          # Select
+by_name = {p.name: p for p in paths}               # ToDictionary
+total = sum(len(f) for f in files)                 # 제너레이터 식: 지연 실행
+label = f"{lot_id}-W{wafer:02d}"                   # C# $"{lotId}-W{wafer:D2}"
+</code></pre>
+  <ul>
+    <li><code>lsl &lt;= v &lt;= usl</code>: 비교를 이어 쓸 수 있다</li>
+    <li>소괄호로 감싸면 제너레이터 식: 값을 하나씩 만든다 (LINQ 지연 실행)</li>
+    <li>f-string의 <code>:02d</code> = 두 자리 정수, 빈 자리는 0</li>
+  </ul>
+  <aside class="notes">대괄호는 리스트, 중괄호는 dict, 소괄호는 제너레이터입니다. 2장의 cd_files asset이 sorted 안에 제너레이터 식을 넣는 모양이라 여기서 익혀 두면 좋습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">문법</span>
+  <h2>문자열과 dict: 헤더 읽기</h2>
+<pre><code class="language-python" data-trim>
+def parse_header(lines: list[str]) -&gt; dict[str, str]:
+    header: dict[str, str] = {}
+    for line in lines:
+        if line.startswith("# ") and "=" in line:
+            key, value = line[2:].split("=", 1)
+            header[key.strip()] = value.strip()
+    return header
+</code></pre>
+  <ul>
+    <li><code>line[2:]</code> ≈ C# <code>line[2..]</code> (슬라이싱)</li>
+    <li><code>key, value = ...</code> ≈ <code>var (key, value) = ...</code> (언패킹)</li>
+    <li><code>strip()</code> ≈ <code>Trim()</code>, <code>"=" in line</code> ≈ <code>Contains</code></li>
+  </ul>
+  <aside class="notes">측정 파일의 "# TOOL=CDSEM-01" 같은 헤더를 읽는 연습문제 ex02의 정답입니다. 2장에서 쓰는 파서 parse_cd_file도 거의 같은 코드로 헤더를 읽습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">함수 인자</span>
+  <h2>키워드 인자, <code>*</code>, <code>**kwargs</code></h2>
+<pre class="small"><code class="language-python" data-trim data-line-numbers="1|7">
+def asset_options(group_name: str, *, kinds: set[str] | None = None, **extra) -&gt; dict:
+    """asset 옵션 dict를 만든다.
+
+    - kinds: * 뒤에 있으므로 키워드로만 받는다. 없으면 {"iceberg"}
+    - 그 밖의 키워드 인자(**extra)는 그대로 합친다
+    """
+    return {"group_name": group_name, "kinds": kinds or {"iceberg"}, **extra}
+</code></pre>
+  <ul>
+    <li>홀로 선 <code>*</code>: 이 뒤로는 이름을 붙여야만 넘길 수 있다</li>
+    <li><code>**extra</code>: 남는 키워드 인자를 dict로 모은다</li>
+    <li><code>{..., **extra}</code>: dict를 펼쳐서 합친다 (JS <code>{...obj}</code>)</li>
+  </ul>
+  <aside class="notes">Dagster의 데코레이터와 클래스는 대부분 키워드로만 인자를 받습니다. 그래서 Dagster 코드에는 이름 붙은 인자가 아주 많습니다. 기본값을 None으로 두는 이유도 짚어 주세요. 리스트 같은 기본값은 정의할 때 한 번만 만들어져 호출끼리 공유됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">함수 인자</span>
+  <h2>5장 미리 보기: <code>**SILVER</code></h2>
+<pre><code class="language-python" data-trim>
+SILVER = dict(
+    group_name="silver",
+    kinds={"iceberg", "pandas"},
+    owners=["team:fab-data"],
+    tags={"layer": "silver"},
+)
+
+@dg.asset(key=["silver", "cd_measurements"], description="CD 측정값 정제", **SILVER)
+def silver_cd_measurements(...): ...
+</code></pre>
+  <div class="tip">공통 옵션을 dict 하나에 모아 두고 데코레이터마다 펼쳐 넣는다 → 레이어 설정을 한 곳에서 관리</div>
+  <aside class="notes">5장부터 이 모양이 계속 나옵니다. **SILVER는 dict 내용을 키워드 인자로 펼쳐서 넘긴다는 뜻입니다. 데코레이터에 group_name, kinds, owners, tags를 하나하나 쓴 것과 똑같습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">데코레이터</span>
+  <h2>attribute처럼 생긴 함수 호출</h2>
+  <div class="cols">
+    <div>
+<pre><code class="language-python" data-trim>
+@timed
+def slow_add(a, b):
+    return a + b
+
+# 위 코드는 정확히 이것과 같다
+def slow_add(a, b):
+    return a + b
+slow_add = timed(slow_add)
+</code></pre>
+    </div>
+    <div class="box">
+      <h3>C# attribute와 다른 점</h3>
+      <ul>
+        <li>attribute: 메타데이터만 붙인다</li>
+        <li>데코레이터: 함수를 받아 <strong>다른 것을 돌려주는 함수</strong></li>
+        <li>정의하는 순간 실행된다</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">@는 짧은 문법일 뿐이고, 실제로는 함수를 함수에 넣어서 그 결과로 이름을 덮어쓰는 일입니다. C# attribute는 누군가 리플렉션으로 읽어야 효과가 생기지만, Python 데코레이터는 정의하는 순간 바로 실행됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">데코레이터</span>
+  <h2>직접 만든 <code>@timed</code></h2>
+<pre><code class="language-python" data-trim data-line-numbers="1|4|5-9|11-12">
+def timed(func):
+    """함수 실행 시간을 재서 wrapper.last_elapsed(초)에 남기는 데코레이터."""
+
+    @functools.wraps(func)  # 원래 함수의 이름과 docstring을 그대로 유지한다
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            wrapper.last_elapsed = time.perf_counter() - start
+
+    wrapper.last_elapsed = None
+    return wrapper
+</code></pre>
+  <aside class="notes">줄 단위로 넘기며 설명해 주세요. 안쪽 함수 wrapper는 바깥 변수 func를 기억합니다. C# 람다의 클로저와 같습니다. *args와 **kwargs로 어떤 인자든 받아서 그대로 넘깁니다. functools.wraps가 없으면 함수 이름이 wrapper로 바뀌어 로그가 헷갈립니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">데코레이터</span>
+  <h2>인자를 받는 데코레이터 = 팩토리</h2>
+<pre><code class="language-python" data-trim>
+def tagged(**tags):
+    def decorator(func):
+        func.tags = dict(tags)
+        return func
+
+    return decorator
+</code></pre>
+  <ol>
+    <li><code>tagged(layer="silver")</code> → <code>decorator</code>를 만든다</li>
+    <li><code>decorator(build)</code> → 함수에 적용한다</li>
+  </ol>
+  <div class="note"><code>@dg.asset(group_name="silver")</code>도 같은 두 단계. 다만 결과는 함수가 아니라 <strong>AssetsDefinition</strong> 객체</div>
+  <aside class="notes">괄호가 있는 데코레이터는 한 단계가 더 있습니다. 먼저 인자를 받아 데코레이터를 만들고, 그 데코레이터가 함수를 받습니다. Dagster의 asset 데코레이터는 함수를 돌려주지 않고 asset 정의 객체를 돌려준다는 점이 tagged와 다릅니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">자원 정리</span>
+  <h2><code>with</code> = C# <code>using</code></h2>
+  <div class="cols">
+    <div>
+<pre><code class="language-python" data-trim>
+class Stopwatch:
+    def __enter__(self):
+        self._start = time.perf_counter()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.elapsed = time.perf_counter() - self._start
+        return False  # 예외를 삼키지 않는다
+</code></pre>
+    </div>
+    <div class="box">
+      <h3>대응</h3>
+      <ul>
+        <li><code>__enter__</code>: 블록 시작, <code>as</code>에 들어갈 값</li>
+        <li><code>__exit__</code> ≈ <code>Dispose()</code>: 예외가 나도 불린다</li>
+        <li><code>self</code> ≈ <code>this</code> (직접 적는다)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tip">3장 MES resource: <code>with psycopg.connect(...) as conn:</code> → 쿼리가 끝나면 연결이 닫힌다</div>
+  <aside class="notes">IDisposable을 구현하면 using에 쓸 수 있듯이, __enter__와 __exit__를 구현하면 with에 쓸 수 있습니다. 밑줄 두 개로 감싼 메서드는 문법이 약속된 이름으로 부르는 메서드라서 던더 메서드라고 부릅니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">제너레이터</span>
+  <h2><code>yield</code> = C# <code>yield return</code></h2>
+<pre class="small"><code class="language-python" data-trim>
+def iter_defects(lines: Iterable[str]) -&gt; Iterator[tuple[int, float, float, float, str]]:
+    inside = False
+    for line in lines:
+        line = line.strip()
+        if line == "DefectList":
+            inside = True
+        elif inside and line.startswith(";"):
+            return
+        elif inside and line:
+            defect_id, x, y, size, cls = line.split()
+            yield int(defect_id), float(x), float(y), float(size), cls
+</code></pre>
+  <ul>
+    <li><code>yield</code>에서 멈췄다가, 다음 값을 달라고 하면 이어서 실행 · <code>return</code> ≈ <code>yield break</code></li>
+    <li>Dagster: <code>yield dg.Output(...)</code>(5장), <code>yield dg.RunRequest(...)</code>(8장)</li>
+  </ul>
+  <aside class="notes">C#의 yield return과 똑같이 동작합니다. 결과를 한꺼번에 만들지 않고 하나씩 내보냅니다. Dagster에서는 결과를 하나씩 보고한다는 뜻으로도 씁니다. 5장의 multi_asset과 8장의 sensor에서 다시 만납니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">데이터 클래스</span>
+  <h2>dataclass = C# record</h2>
+<pre class="small"><code class="language-python" data-trim>
+@dataclass(frozen=True)
+class Measurement:
+    lot_id: str
+    wafer: int
+    site: int
+    cd_nm: float
+
+    @classmethod
+    def from_row(cls, row: dict[str, str]) -&gt; "Measurement":
+        return cls(lot_id=row["LOT"], wafer=int(row["WAFER"]), site=int(row["SITE"]), cd_nm=float(row["CD_NM"]))
+</code></pre>
+  <ul>
+    <li>필드 선언만으로 생성자, <code>==</code>, 출력 형식을 만든다. <code>frozen</code> ≈ <code>init</code> 전용</li>
+    <li><code>@classmethod</code> ≈ 정적 팩토리 메서드. 타입은 <strong>검사하지 않는다</strong></li>
+  </ul>
+  <aside class="notes">C#의 record Measurement(string LotId, int Wafer, ...)와 거의 같습니다. 여기서도 라이브러리가 타입 힌트를 읽어 생성자를 만든다는 점을 짚어 주세요. 다만 dataclass는 타입을 검사하지 않아서 from_row에서 int, float로 직접 바꿉니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">데이터 클래스</span>
+  <h2>pydantic = 검사하고 변환하는 record</h2>
+<pre><code class="language-python" data-trim>
+class MeasurementFilter(dg.Config):
+    """실행할 때 고를 수 있는 값. 비워 두면 전체 파일을 읽는다."""
+
+    tool: str | None = None  # 예: "CDSEM-01"
+    day: str | None = None  # 예: "2026-12-01"
+</code></pre>
+  <ul>
+    <li><code>dg.Config</code>, <code>dg.ConfigurableResource</code>는 pydantic 모델</li>
+    <li>필드를 선언하면 Dagster가 UI 입력 화면과 값 검사를 만든다</li>
+    <li>ASP.NET Core 모델 바인딩 + 검증과 비슷한 감각</li>
+  </ul>
+  <aside class="notes">3장에서 만들 실행 설정 클래스입니다. 필드와 타입만 선언했는데 Dagster가 UI에 입력 화면을 만들고 값이 타입에 맞는지 실행 전에 검사합니다. 선언하면 라이브러리가 나머지를 한다는 감각을 여기서 잡아 두면 됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">pandas</span>
+  <h2>DataFrame = 메모리의 표</h2>
+  <table>
+    <tr><th>pandas</th><th>SQL</th></tr>
+    <tr><td><code>df[df["cd_nm"] &gt; 45]</code></td><td><code>WHERE cd_nm &gt; 45</code></td></tr>
+    <tr><td><code>df[["lot_id", "cd_nm"]]</code></td><td><code>SELECT lot_id, cd_nm</code></td></tr>
+    <tr><td><code>df.groupby("lot_id").agg(cd_mean=("cd_nm", "mean"))</code></td><td><code>GROUP BY lot_id</code> + <code>AVG</code></td></tr>
+    <tr><td><code>df.merge(lots, on="lot_id", how="left")</code></td><td><code>LEFT JOIN</code></td></tr>
+    <tr><td><code>pd.concat([a, b])</code></td><td><code>UNION ALL</code></td></tr>
+  </table>
+  <div class="note">C# <code>DataTable</code>과 비슷하다. 컬럼 전체에 한 번에 연산하므로 반복문보다 빠르다</div>
+  <aside class="notes">이 코스의 asset은 대부분 DataFrame을 주고받습니다. 낯설면 SQL로 바꿔 읽으세요. 첫 줄의 df[조건] 문법은 안쪽이 행마다 True/False 컬럼을 만들고 바깥이 True인 행만 고르는 구조입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">토론</span>
+  <h2>가장 낯선 문법은?</h2>
+  <div class="discuss">
+    <ul>
+      <li>데코레이터가 "정의하는 순간 실행된다"는 게 어떤 차이를 만들까?</li>
+      <li>타입 힌트가 동작을 바꾸는 방식은 C# 리플렉션과 무엇이 같고 다를까?</li>
+      <li><code>**SILVER</code> 같은 패턴을 C#이라면 어떻게 표현할까?</li>
+    </ul>
+  </div>
+  <aside class="notes">Lab에 들어가기 전에 오늘 본 문법 중 가장 낯선 것을 한 사람씩 이야기해 보세요. 세 질문 중 하나를 골라 5분 정도 이야기하면 충분합니다.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li>import는 파일을 실행한다. Dagster는 이걸로 <code>defs/</code>의 정의를 모은다</li>
+    <li>uv ≈ npm, <code>pyproject.toml</code> ≈ <code>package.json</code>. 호스트 <code>.venv</code>와 컨테이너 <code>/opt/venv</code>는 따로</li>
+    <li>타입 힌트는 Dagster·pydantic이 읽어서 동작을 정한다</li>
+    <li><code>*</code>, <code>**kwargs</code>, <code>**dict</code> → <code>@dg.asset(..., **SILVER)</code></li>
+    <li>데코레이터는 함수를 감싸는 함수, <code>with</code> ≈ <code>using</code>, <code>yield</code> ≈ <code>yield return</code></li>
+    <li>dataclass ≈ record, pydantic ≈ 검사하는 record, DataFrame ≈ 표</li>
+  </ul>
+  <aside class="notes">여섯 줄을 같이 읽고 넘어갑니다. 1장부터는 여기 나온 문법을 따로 설명하지 않고 0장을 참고하라고만 합니다.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>Python 연습문제 7개 풀기</strong> — <code>lab/exercises/ch00/README.md</code>
+    <ol>
+      <li><code>lab/workspace/py101/ex01~ex07</code>의 TODO 채우기</li>
+      <li>컴프리헨션·문자열 → <code>**kwargs</code> → 데코레이터 → with → yield → dataclass</li>
+      <li>채점: <code>docker compose exec dagster bash /lab/scripts/test.sh ch00</code></li>
+      <li><code>14 passed</code>가 나오면 끝</li>
+    </ol>
+  </div>
+  <aside class="notes">실습 환경이 아직 없으면 1장 Lab의 처음 세 단계로 환경부터 띄우세요. 연습문제는 40분 정도 걸립니다. 막히면 파일 안의 힌트를 보고, 그래도 안 되면 정답 폴더를 열어 비교해 보세요.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>

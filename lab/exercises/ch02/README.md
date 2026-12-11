@@ -96,14 +96,14 @@ pandas 문법은 책의 [fan-in 절](../../../book/02-first-assets.md#fan-in-여
 ### 7. UI에서 materialize하기
 
 1. UI(http://localhost:3000) 왼쪽 메뉴 **Deployment**에서 코드 로케이션 옆의 **Reload**를 누릅니다.
-2. **Assets → Global asset lineage**에서 그래프가 목표의 모양과 같은지 봅니다.
+2. **Lineage**에서 그래프가 목표의 모양과 같은지 봅니다.
 3. **Materialize all**을 누르고, run 화면에서 네 단계가 모두 초록색이 되는지 봅니다.
 4. `wafer_overview`를 클릭하고 마지막 materialize 결과를 확인합니다.
 
 CLI로도 실행해 봅니다.
 
 ```bash
-dg launch --assets "+wafer_overview"
+dg launch --assets '+key:"wafer_overview"'
 ```
 
 ### 8. 일부러 틀려 보기
@@ -128,7 +128,7 @@ docker compose exec dagster bash /lab/scripts/test.sh ch02
 
 - **UI에 새 asset이 안 보입니다** → Deployment에서 Reload를 누르세요. 그래도 안 되면 `docker compose restart dagster`.
 - **`dg check defs`가 import 오류를 냅니다** → 파일 맨 위의 import를 확인하세요. `parse_cd_file`은 `fablab.lib.parsers`에 있습니다.
-- **`wafer_overview`만 materialize했더니 실패합니다** → 상류 값이 아직 없어서 그렇습니다. Materialize all을 누르거나 `+wafer_overview`로 실행하세요.
+- **`wafer_overview`만 materialize했더니 실패합니다** → 상류 값이 아직 없어서 그렇습니다. Materialize all을 누르거나 `+key:"wafer_overview"`로 실행하세요.
 - **`cd_files`가 빈 목록입니다** → 측정 파일이 없을 수 있습니다. 호스트의 `lab/drop/cdsem/` 아래에 파일이 있는지 보세요. 없으면 `docker compose exec dagster bash /lab/scripts/start.sh`를 다시 실행합니다.
 - **테스트에서 행 수가 다릅니다** → `sorted`, `ignore_index=True`, `how="left"`를 빠뜨리지 않았는지 보세요.
 - 정답: [`lab/solutions/ch02/src/fablab/defs/measurements.py`](../../solutions/ch02/src/fablab/defs/measurements.py)

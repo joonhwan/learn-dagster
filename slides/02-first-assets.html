@@ -200,7 +200,7 @@ flowchart LR
   defects --&gt; wafer_overview
   </pre>
   <ul>
-    <li>UI: <strong>Assets → Global asset lineage</strong></li>
+    <li>UI: <strong>Lineage</strong> (Global asset lineage)</li>
     <li>그림을 그린 적은 없다. 인자 이름에서 Dagster가 만든 것</li>
     <li>6장에서 원천 시스템과 컬럼 정보까지 채운다</li>
   </ul>
@@ -238,10 +238,10 @@ flowchart LR
 dg check defs      # 정의를 모두 불러올 수 있는지
 dg list defs       # asset 목록, 그룹, 의존성, 설명
 dg launch --assets "cd_files,cd_measurements,defects,wafer_overview"
-dg launch --assets "+wafer_overview"   # 자신 + 한 단계 위 상류
+dg launch --assets '+key:"wafer_overview"'   # 자신 + 모든 상류
 </code></pre>
   <ul>
-    <li><code>+x</code>: x와 한 단계 위 상류, <code>*x</code>: 모든 상류</li>
+    <li><code>+key:"x"</code>: 모든 상류, <code>1+key:"x"</code>: 한 단계 위, <code>key:"x"+</code>: 하류</li>
     <li>코드를 고친 직후에는 습관처럼 <code>dg check defs</code></li>
   </ul>
   <aside class="notes">CLI와 UI는 같은 정의를 씁니다. dg check defs는 컴파일러처럼 쓰면 됩니다. 선택 문법은 6장에서 영향도 분석을 할 때 다시 자세히 다룹니다.</aside>
