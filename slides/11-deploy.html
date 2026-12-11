@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11. 운영 배포 — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">11</div>
+  <h1>운영 배포</h1>
+  <div class="subtitle">코드 서버·웹서버·데몬 분리, 동시성, 그리고 Spark와 Pipes</div>
+  <div class="meta"><span class="level advanced">고급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li><code>dg dev</code>가 한 번에 띄우던 것을 나눈다</li>
+    <li><code>dagster.yaml</code>, <code>workspace.yaml</code>, compose <code>prod-*</code> 읽기</li>
+    <li>동시성 세 겹: run 수, backfill 태그, pool</li>
+    <li>executor: <code>multiprocess</code>와 <code>in_process</code></li>
+    <li>Kubernetes·Dagster+ 소개, Spark·Pipes로 확장하기</li>
+  </ul>
+  <aside class="notes">코스의 마지막 장입니다. 지금까지 만든 파이프라인을 운영 환경처럼 띄워 보고, 앞으로 데이터가 커졌을 때 어디로 가야 하는지 지도를 그립니다. Kubernetes와 Dagster+, Spark 부분은 실습으로 검증하지 않은 소개라는 점을 먼저 말해 두세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">출발점</span>
+  <h2>dg dev는 셋을 한 번에 띄운다</h2>
+  <div class="cols three">
+    <div class="box"><h3>webserver</h3>UI, GraphQL API</div>
+    <div class="box"><h3>daemon</h3>sensor, schedule, 자동화, run 대기열</div>
+    <div class="box"><h3>코드 서버</h3>우리 코드를 불러 두고 run을 실행</div>
+  </div>
+  <ul>
+    <li>개발에는 편하다: 명령 하나, Reload 한 번</li>
+    <li>운영에는 곤란하다: UI만 재시작해도 daemon이 내려가 sensor tick이 빠진다</li>
+  </ul>
+  <aside class="notes">1장부터 dagster 컨테이너가 dg dev를 실행했습니다. 이 명령이 사실은 세 역할을 함께 띄웁니다. 운영에서는 각각 따로 재시작하고, 따로 자원을 주고, 따로 감시하고 싶어집니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">구조</span>
+  <h2>Dagster OSS 배포 구조</h2>
+  <pre class="mermaid">
+flowchart LR
+  U["브라우저"] --&gt; W["webserver"]
+  W --&gt;|"gRPC"| C["코드 서버 (fablab)"]
+  D["daemon"] --&gt;|"gRPC"| C
+  W --&gt; P[("Postgres")]
+  D --&gt; P
+  C --&gt;|"run launcher"| R["run 프로세스"]
+  R --&gt; P
+  R --&gt; L["Iceberg"]
+  </pre>
+  <div class="tip">webserver와 daemon은 사용자 코드를 import하지 않는다 → 코드가 깨져도 플랫폼은 산다</div>
+  <aside class="notes">핵심은 webserver와 daemon이 코드 서버에 gRPC로 물어본다는 점입니다. C#에서 플러그인을 별도 프로세스로 띄우고 gRPC로 통신하는 구조와 같습니다. 그래서 로케이션마다 다른 라이브러리 버전을 쓸 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">구조</span>
+  <h2>구성 요소 한눈에</h2>
+  <table>
+    <tr><th>구성 요소</th><th>하는 일</th><th>실습</th></tr>
+    <tr><td>저장소</td><td>run 기록, 이벤트, cursor, 대기열, pool</td><td>Postgres <code>dagster_prod</code></td></tr>
+    <tr><td>run coordinator</td><td>바로 실행할지, 대기열에 넣을지</td><td><code>QueuedRunCoordinator</code></td></tr>
+    <tr><td>run launcher</td><td>run을 어디서 띄울지</td><td><code>DefaultRunLauncher</code></td></tr>
+    <tr><td>executor</td><td>run 안의 step을 어떻게</td><td><code>multiprocess</code> (기본)</td></tr>
+  </table>
+  <aside class="notes">세 개의 프로세스 말고도 설정으로 고르는 부품이 네 개 있습니다. coordinator는 언제, launcher는 어디서, executor는 run 안에서 어떻게를 정한다고 기억하면 쉽습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">compose</span>
+  <h2>prod profile: 같은 이미지, 다른 명령</h2>
+<pre class="small"><code class="language-yaml" data-trim>
+  prod-codeserver:
+    profiles: ["prod"]
+    build: ./docker/dagster
+    entrypoint: ["bash", "/lab/docker/prod/run.sh", "codeserver"]
+    environment: &amp;prod-env
+      &lt;&lt;: *dagster-env
+      DAGSTER_HOME: /lab/docker/prod
+      DAGSTER_PG_DB: dagster_prod
+
+  prod-webserver:
+    # ... (가운데 줄 생략)
+    environment: *prod-env
+    ports: ["3001:3000"]
+</code></pre>
+  <ul>
+    <li><code>&amp;</code> 앵커, <code>&lt;&lt;: *</code> 병합 = <code>appsettings.Production.json</code>이 덮어쓰기</li>
+    <li>설정 폴더와 실행 기록 DB만 개발용과 다르다</li>
+  </ul>
+  <aside class="notes">profiles가 붙어 있어서 평소의 docker compose up으로는 뜨지 않고 profile prod를 줄 때만 뜹니다. 개발용 서비스의 환경 변수를 모두 가져온 뒤 두 개만 덮어씁니다. 그래서 3001번 UI에는 3000번에서 돌린 run이 보이지 않습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">주의</span>
+  <h2>무엇을 공유하고 무엇을 나눴나</h2>
+  <table>
+    <tr><th>항목</th><th>개발 (3000)</th><th>운영형 (3001)</th></tr>
+    <tr><td>사용자 코드</td><td colspan="2"><code>lab/workspace</code> (같다)</td></tr>
+    <tr><td>레이크하우스, MES, drop</td><td colspan="2">같다</td></tr>
+    <tr><td>실행 기록, sensor cursor, pool</td><td><code>dagster</code> DB</td><td><code>dagster_prod</code> DB</td></tr>
+  </table>
+  <div class="warn">pool은 인스턴스마다 따로 센다 → 두 UI에서 같은 파티션을 동시에 돌리면 409 충돌</div>
+  <aside class="notes">레이크하우스는 함께 쓰는데 pool은 따로라는 점이 함정입니다. 실습에서는 한쪽 UI에서만 실행하세요. 실무에서는 개발과 운영이 서로 다른 레이크하우스나 namespace를 쓰게 만듭니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">설정</span>
+  <h2>run.sh와 workspace.yaml</h2>
+<pre class="small"><code class="language-bash" data-trim>
+case "${1:?codeserver|webserver|daemon}" in
+  codeserver) exec dagster api grpc --module-name fablab.definitions --attribute defs --host 0.0.0.0 --port 4000 ;;
+  webserver)  exec dagster-webserver -w /lab/docker/prod/workspace.yaml -h 0.0.0.0 -p 3000 ;;
+  daemon)     exec dagster-daemon run -w /lab/docker/prod/workspace.yaml ;;
+esac
+</code></pre>
+<pre class="small"><code class="language-yaml" data-trim>
+load_from:
+  - grpc_server:
+      host: prod-codeserver
+      port: 4000
+      location_name: fablab
+</code></pre>
+  <ul>
+    <li>코드 로케이션을 늘리려면 <code>grpc_server</code> 항목을 더 적는다 (10장)</li>
+  </ul>
+  <aside class="notes">코드 서버는 9장 디버깅 명령에서 본 것과 같은 방식으로 fablab.definitions의 defs를 불러옵니다. webserver와 daemon은 workspace.yaml로 코드 서버의 주소만 압니다. host의 prod-codeserver는 compose 서비스 이름입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">설정</span>
+  <h2>dagster.yaml: 대기열과 launcher</h2>
+<pre><code class="language-yaml" data-trim>
+# 실행 요청은 대기열에 쌓였다가 daemon이 꺼내 실행한다.
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+
+# run 하나는 코드 서버 컨테이너 안의 새 프로세스로 실행된다.
+run_launcher:
+  module: dagster.core.launcher
+  class: DefaultRunLauncher
+</code></pre>
+  <ul>
+    <li>저장소는 Postgres: webserver, daemon, run이 <strong>동시에</strong> 쓴다</li>
+    <li>Kubernetes라면 launcher 자리에 run마다 Pod를 띄우는 것</li>
+  </ul>
+  <aside class="notes">UI에서 버튼을 누르거나 sensor가 요청하면 run은 먼저 대기열에 들어갑니다. daemon이 동시성 여유를 보고 꺼내서 launcher에게 넘깁니다. 기본 launcher는 코드 서버 안에서 새 프로세스로 run을 띄웁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">상태</span>
+  <h2>요청이 run이 되기까지</h2>
+  <pre class="mermaid">
+flowchart LR
+  Q["QUEUED"] --&gt;|"daemon이 꺼냄"| S1["STARTING"]
+  S1 --&gt; S2["STARTED"]
+  S2 --&gt; OK["SUCCESS"]
+  S2 --&gt; F["FAILURE"]
+  </pre>
+  <ul>
+    <li>QUEUED가 길다 → 동시성 제한 또는 daemon 정지 (<strong>Deployment → Daemons</strong>)</li>
+    <li><code>run_monitoring</code>: 시작하다 죽은 run을 180초 뒤 실패로 정리</li>
+  </ul>
+  <aside class="notes">Lab에서 이 상태 변화를 직접 봅니다. run monitoring이 없으면 죽은 run이 STARTED로 남아 동시성 자리를 계속 차지할 수 있습니다. 운영에서는 꼭 켜 두세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">핵심</span>
+  <h2>동시성 세 겹</h2>
+<pre class="small"><code class="language-yaml" data-trim>
+concurrency:
+  runs:
+    max_concurrent_runs: 4
+    tag_concurrency_limits:
+      - key: dagster/backfill
+        limit: 2
+  pools:
+    default_limit: 1
+</code></pre>
+  <table>
+    <tr><th>층</th><th>센다</th><th>막는 것</th></tr>
+    <tr><td>run</td><td>동시에 도는 run</td><td>서버 자원 초과</td></tr>
+    <tr><td>태그별 run</td><td><code>dagster/backfill</code> run</td><td>backfill이 자리를 독차지</td></tr>
+    <tr><td>pool (step)</td><td>같은 테이블 쓰는 step</td><td>Iceberg 커밋 충돌 (7장)</td></tr>
+  </table>
+  <aside class="notes">backfill 7개가 run 자리 4개를 모두 차지하면 sensor가 요청한 새 데이터 처리가 늦어집니다. 그래서 backfill 태그를 2개로 묶어 두 자리를 늘 비워 둡니다. pool은 run을 넘어 step 단위로 셉니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">주의</span>
+  <h2>옛 설정 방식과 섞지 말 것</h2>
+<pre><code class="language-yaml" data-trim>
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    max_concurrent_runs: 4     # 옛 방식
+</code></pre>
+  <div class="warn"><code>concurrency.runs</code>와 함께 적으면 설정 오류. 인터넷 예제를 붙여 넣을 때 조심</div>
+  <div class="tip">운영형 인스턴스는 DB가 따로 → pool도 따로 만든다 (<code>init_pools.sh</code>)</div>
+  <aside class="notes">예전 문서와 블로그 예제는 대부분 이 옛 방식입니다. 지금은 concurrency 구역에 적는 게 권장이고, 둘을 함께 적으면 Dagster가 거부합니다. pool은 처음 쓰일 때 자동으로 생기지만, 여러 run이 동시에 처음 쓰면 실패할 수 있어 미리 만듭니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">executor</span>
+  <h2>run 안에서 step을 어떻게 돌리나</h2>
+  <table>
+    <tr><th>executor</th><th>동작</th><th>언제</th></tr>
+    <tr><td><code>multiprocess</code> (기본)</td><td>step마다 하위 프로세스, 독립 step은 동시에</td><td>대부분</td></tr>
+    <tr><td><code>in_process</code></td><td>한 프로세스에서 차례로</td><td>디버깅(9장), 짧은 step이 아주 많을 때</td></tr>
+  </table>
+  <table>
+    <tr><th>제한</th><th>범위</th></tr>
+    <tr><td>동시 run 수</td><td>인스턴스 전체</td></tr>
+    <tr><td>run 안 동시 step 수</td><td>run 하나 (executor 설정)</td></tr>
+    <tr><td>pool</td><td>인스턴스 전체, run을 넘어서</td></tr>
+  </table>
+  <aside class="notes">coordinator와 launcher가 run을 언제 어디서 띄울지 정한다면 executor는 run 안의 step을 어떻게 돌릴지 정합니다. 9장에서 디버거 때문에 in_process로 바꿨던 것을 떠올려 보세요. 세 가지 제한이 각각 다른 것을 센다는 표를 꼭 짚어 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">비교</span>
+  <h2>dg dev와 무엇이 달라졌나</h2>
+  <table>
+    <tr><th></th><th><code>dg dev</code></th><th>운영형</th></tr>
+    <tr><td>프로세스</td><td>명령 하나</td><td>컨테이너 셋</td></tr>
+    <tr><td>코드 반영</td><td>Reload</td><td>코드 서버 재시작 → Reload</td></tr>
+    <tr><td>coordinator · run 제한 · 모니터링</td><td><code>dagster.yaml</code>에 없음 (기본값)</td><td>명시: 대기열, run·backfill 제한, <code>run_monitoring</code></td></tr>
+    <tr><td>코드 로케이션 이름</td><td><code>workspace</code></td><td><code>fablab</code></td></tr>
+  </table>
+  <aside class="notes">운영형에서는 코드를 바꾸면 코드 서버만 다시 띄웁니다. webserver와 daemon은 그대로입니다. 코드 배포와 플랫폼 운영을 나눌 수 있다는 게 이 구조의 가장 큰 장점입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">소개 · 실습으로 검증하지 않음</span>
+  <h2>Kubernetes와 Dagster+</h2>
+  <div class="cols">
+    <div class="box"><h3>Kubernetes (Helm chart)</h3>
+      <ul>
+        <li>webserver, daemon: Deployment</li>
+        <li>사용자 코드: 로케이션마다 이미지</li>
+        <li><code>K8sRunLauncher</code>: run마다 Pod</li>
+      </ul>
+    </div>
+    <div class="box"><h3>Dagster+</h3>
+      <ul>
+        <li>Serverless: 코드도 Dagster+ 인프라에서</li>
+        <li>Hybrid: 제어는 Dagster+, 코드와 데이터는 <strong>우리 인프라</strong>(agent)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="discuss"><strong>토론</strong>: 팹 데이터 보안 요구를 생각하면 우리는 어느 쪽?</div>
+  <aside class="notes">구조는 오늘 본 compose 구성과 같고, 컨테이너가 Kubernetes 리소스로 바뀔 뿐입니다. Hybrid에서는 계측 데이터가 우리 네트워크를 떠나지 않습니다. 사내 인프라 사정을 이야기해 보세요. 이 슬라이드 내용은 실습으로 확인하지 않았습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">확장 · 책에서만</span>
+  <h2>pandas가 버티지 못하는 순간</h2>
+  <ul>
+    <li>파티션 하나가 run 프로세스 메모리에 안 들어간다</li>
+    <li>CPU 코어 하나만 쓴다, backfill이 몇 시간씩 자리를 차지한다</li>
+    <li>먼저: 파티션을 잘게(날짜 × 장비), 필요한 컬럼만, Polars/DuckDB</li>
+    <li>그래도 안 되면: <strong>테이블은 그대로, 계산 엔진만 Spark로</strong></li>
+  </ul>
+  <div class="tip">Iceberg + REST 카탈로그라서 Spark가 같은 테이블을 바로 읽고 쓴다</div>
+  <aside class="notes">팀이 나중에 Spark를 쓸 계획이라고 했으니 그 연결 고리를 보여 주는 슬라이드입니다. 실제 팹 데이터는 하루치가 수천만 행이 될 수 있습니다. 오픈 테이블 포맷 위에 만들어 둔 덕분에 계산 엔진만 바꿀 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">확장 · 예시 코드 (실행 확인 안 함)</span>
+  <h2>Dagster Pipes: 계산은 바깥, 계보는 Dagster</h2>
+<pre class="small"><code class="language-python" data-trim>
+def silver_cd_measurements_spark(context: dg.AssetExecutionContext,
+                                 pipes_subprocess_client: dg.PipesSubprocessClient):
+    return pipes_subprocess_client.run(
+        command=["spark-submit", "jobs/silver_cd.py", "--day", context.partition_key],
+        context=context,
+    ).get_materialize_result()
+</code></pre>
+<pre class="small"><code class="language-python" data-trim>
+with open_dagster_pipes() as pipes:          # Spark 작업 쪽
+    day = pipes.partition_key
+    ...
+    pipes.report_asset_materialization(metadata={"row_count": cleaned.count()})
+</code></pre>
+  <ul>
+    <li>Databricks, EMR, Kubernetes에서 쓰는 Pipes 클라이언트도 같은 모양</li>
+    <li>파티션, pool, 계보, 로그, 메타데이터는 그대로 Dagster에</li>
+  </ul>
+  <aside class="notes">Dagster는 바깥 작업을 시작시키며 파티션 정보를 넘기고, 바깥 작업은 로그와 메타데이터를 돌려보냅니다. Spark 쪽에는 dagster-pipes라는 가벼운 패키지만 있으면 됩니다. 사내 C# 배치 프로그램도 이 규약만 따르면 asset으로 감쌀 수 있습니다. 이 코드는 개념을 보여 주려는 예시이고 실행해 확인하지 않았습니다.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li>운영에서는 webserver, daemon, 코드 서버를 나눈다. 코드 서버와는 gRPC</li>
+    <li><code>dagster.yaml</code>: 저장소, coordinator(대기열), launcher, 동시성, 모니터링</li>
+    <li>동시성 세 겹: run 수, backfill 태그, pool. pool은 인스턴스마다 따로</li>
+    <li>executor는 run 안의 step 실행 방식 (<code>multiprocess</code> / <code>in_process</code>)</li>
+    <li>커지면 테이블과 asset key는 두고 Spark로, Pipes로 바깥 계산을 감싼다</li>
+  </ul>
+  <aside class="notes">코스 전체를 돌아보는 시간도 함께 가져 보세요. asset 중심으로, 오픈 테이블 포맷 위에 파이프라인을 만든 선택이 마지막 Spark 확장에서 어떻게 이어지는지 이야기하면 좋습니다.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>운영형 배포 띄워 보기</strong> — <code>lab/exercises/ch11/README.md</code>
+    <ol>
+      <li><code>docker compose --profile prod up -d</code> → <code>init_pools.sh</code></li>
+      <li>http://localhost:3001: Code locations, Daemons, Configuration, Concurrency</li>
+      <li>파티션 하나 실행: QUEUED → STARTING → STARTED → SUCCESS</li>
+      <li>backfill 7개: 진행 중 run이 2개를 넘지 않는지</li>
+      <li>한도를 1로 낮춰 보고 되돌리기 → <code>--profile prod stop ...</code></li>
+    </ol>
+  </div>
+  <aside class="notes">Lab은 40분 정도 걸리고 채점 테스트는 없습니다. 개발용 UI와 운영형 UI에서 같은 파티션을 동시에 돌리지 않도록 주의하세요. dagster.yaml을 바꿨으면 끝나고 반드시 원래 값으로 되돌려야 git pull 때 충돌이 나지 않습니다.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>

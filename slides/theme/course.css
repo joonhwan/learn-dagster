@@ -97,7 +97,9 @@
 
 /* Mermaid 그림 */
 .reveal .mermaid { display: flex; justify-content: center; margin: 0.4em 0; background: transparent; }
-.reveal .mermaid svg { max-height: 540px; max-width: 100% !important; height: auto; }
+.reveal .mermaid svg { max-height: 400px; max-width: 100% !important; height: auto; }
+/* 그림만 있는 슬라이드는 크게 */
+.reveal section:not(:has(ul, ol, table, pre code, .box, .note, .tip, .warn, .cols, .statement)) .mermaid svg { max-height: 560px; }
 .reveal pre.mermaid { box-shadow: none; font-family: var(--font); font-size: 22px; width: 100%; }
 
 /* 실습/토론 슬라이드 */
