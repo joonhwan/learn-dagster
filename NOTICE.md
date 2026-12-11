@@ -1,5 +1,7 @@
 # NOTICE
 
+이 저장소의 코드는 MIT([LICENSE](LICENSE)), 글과 그림은 CC BY 4.0([LICENSE-CC-BY-4.0.txt](LICENSE-CC-BY-4.0.txt))입니다. 아래는 참고하거나 함께 넣은 외부 자료의 출처와 라이선스입니다.
+
 ## Dagster University
 
 이 코스의 챕터 구성과 일부 개념 설명은 Dagster University 강의 자료를 참고해 다시 썼습니다.

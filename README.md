@@ -62,3 +62,15 @@ uvx --with-requirements requirements-docs.txt mkdocs serve
 - [Dagster 공식 문서](https://dagster.io/docs)
 - [Dagster University](https://github.com/dagster-io/project-dagster-university) (Apache 2.0) — 챕터 순서와 일부 설명의 뼈대. 출처 표기는 [NOTICE.md](NOTICE.md)
 - [dagster-open-platform](https://github.com/dagster-io/dagster-open-platform) — 10장에서 실무 프로젝트 구조를 읽어 보는 자료. 링크만 걸고 코드는 가져오지 않았습니다
+
+### 이 저장소의 라이선스
+
+글과 코드에 서로 다른 라이선스를 붙였습니다.
+
+| 대상 | 라이선스 | 파일 |
+|---|---|---|
+| 코드: `lab/`(Docker 구성, datagen, starter, 정답, 채점 테스트, 스크립트), `tools/`, `slides/theme/`, 그리고 책·슬라이드에 실린 코드 조각 | MIT | [LICENSE](LICENSE) |
+| 글과 그림: `book/`, `slides/`의 내용, `lab/exercises/`의 Lab 가이드, `docs/` | CC BY 4.0 | [LICENSE-CC-BY-4.0.txt](LICENSE-CC-BY-4.0.txt) |
+| 함께 넣은 서드파티 라이브러리(`slides/vendor/`) | 각 라이브러리의 라이선스 | [NOTICE.md](NOTICE.md) |
+
+CC BY 4.0은 출처만 밝히면 고쳐 쓰거나 다시 배포해도 된다는 뜻입니다. 출처는 "learn-dagster, Joonhwan Lee, https://github.com/joonhwan/learn-dagster"처럼 적어 주세요. 책·슬라이드의 코드 조각은 MIT라서 출처 표기 없이 그대로 가져다 써도 됩니다.
