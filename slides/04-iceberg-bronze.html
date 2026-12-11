@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>04. IO Manager와 Iceberg: Bronze — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">04</div>
+  <h1>IO Manager와 Iceberg: Bronze</h1>
+  <div class="subtitle">return df 한 줄이 레이크하우스 테이블이 되기까지</div>
+  <div class="meta"><span class="level intermediate">중급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li>IO manager: "무엇"과 "어디"를 나누는 장치</li>
+    <li>Iceberg: 테이블 포맷, 카탈로그, 스냅샷</li>
+    <li>실습 스택: RustFS + Lakekeeper + Postgres</li>
+    <li><code>lib/lake.py</code>로 IO manager 등록</li>
+    <li><span class="layer bronze">Bronze</span> 테이블 적재, DuckDB로 SQL 조회</li>
+  </ul>
+  <aside class="notes">3장까지는 asset 결과가 pickle 파일로 컨테이너 안에 저장됐습니다. 오늘은 저장 위치를 Iceberg 레이크하우스로 바꿉니다. 우리 팀 실무와 가장 가까운 장이니, 지금 쓰는 장비 파일 적재 방식과 비교하면서 들어 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">문제</span>
+  <h2>pickle로 저장하면 안 되나?</h2>
+  <div class="cols">
+    <div class="box"><h3>Python만 읽는다</h3>SQL, BI 도구로 열 수 없다</div>
+    <div class="box"><h3>모양을 모른다</h3>컬럼, 타입, 행 수를 밖에서 알 수 없다</div>
+    <div class="box"><h3>이력이 없다</h3>다시 실행하면 덮어쓴다</div>
+    <div class="box"><h3>로컬 디스크</h3>컨테이너가 바뀌면 사라진다</div>
+  </div>
+  <aside class="notes">기본 IO manager는 공부할 때는 충분하지만 실무에서는 쓸 수 없습니다. 네 가지 한계를 짚고, 우리가 지금 장비 데이터를 어디에 어떻게 쌓고 있는지 잠깐 이야기해 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>IO manager가 하는 두 가지 일</h2>
+<pre><code class="language-python" data-trim>
+class MyIOManager(dg.ConfigurableIOManager):
+    def handle_output(self, context, obj) -&gt; None:
+        ...  # asset이 return한 값을 저장
+
+    def load_input(self, context):
+        ...  # 하류 asset에 넘길 값을 읽기
+</code></pre>
+  <div class="statement">asset은 <span class="hl">무엇을</span>, IO manager는 <span class="hl">어디에</span></div>
+  <aside class="notes">모양만 보여 주는 예시입니다. 우리는 직접 만들지 않고 dagster-iceberg가 제공하는 것을 씁니다. handle_output이 저장, load_input이 읽기입니다. 이 둘만 기억하면 IO manager가 무엇인지 분명해집니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">C#과 비교</span>
+  <h2>Repository 패턴과 같은 발상</h2>
+  <table>
+    <tr><th></th><th>C# Repository</th><th>Dagster IO manager</th></tr>
+    <tr><td>호출하는 쪽</td><td>서비스: <code>repo.Save(order)</code></td><td>asset: <code>return df</code></td></tr>
+    <tr><td>저장 방식을 아는 쪽</td><td>Repository 구현</td><td>IO manager</td></tr>
+    <tr><td>연결 방법</td><td>DI 컨테이너</td><td>resource 이름 <code>io_manager</code></td></tr>
+  </table>
+  <div class="tip">덕분에 채점 테스트는 같은 IO manager를 임시 SQLite 카탈로그에 붙여서 돌린다</div>
+  <aside class="notes">C# 개발자에게는 Repository 패턴으로 설명하면 바로 통합니다. 저장소를 바꿔도 비즈니스 코드는 그대로라는 점이 핵심입니다. 채점 테스트가 실습 레이크를 건드리지 않는 것도 이 분리 덕분입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">Iceberg</span>
+  <h2>파일 포맷 vs 테이블 포맷</h2>
+  <div class="cols">
+    <div class="box"><h3>Parquet (파일 포맷)</h3>표 하나를 컬럼 단위로 압축해 파일에 담는다</div>
+    <div class="box"><h3>Iceberg (테이블 포맷)</h3>"지금 이 테이블은 어떤 파일들인가"를 메타데이터로 관리한다</div>
+  </div>
+  <ul>
+    <li>파일이 여러 개일 때: 어느 파일이 현재 테이블인가?</li>
+    <li>쓰는 도중에 읽으면? 컬럼을 추가하면?</li>
+    <li>→ S3의 파일 묶음을 DB 테이블처럼 다룬다</li>
+  </ul>
+  <aside class="notes">데이터는 여전히 Parquet에 있습니다. Iceberg는 그 위에 얹는 메타데이터 규칙입니다. 파일이 많아질 때 생기는 질문들에 답해 주는 것이 테이블 포맷의 역할입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">Iceberg</span>
+  <h2>git에 빗대어 보기</h2>
+  <table>
+    <tr><th>git</th><th>Iceberg</th></tr>
+    <tr><td>blob</td><td>데이터 파일 (Parquet)</td></tr>
+    <tr><td>commit, tree</td><td>스냅샷, 매니페스트</td></tr>
+    <tr><td><code>HEAD</code></td><td>현재 metadata 파일</td></tr>
+    <tr><td>refs를 관리하는 서버</td><td><strong>카탈로그</strong></td></tr>
+    <tr><td><code>git log</code></td><td>스냅샷 이력 (time travel)</td></tr>
+  </table>
+  <div class="note">커밋 = 새 파일을 쓰고 카탈로그의 포인터를 원자적으로 바꾸는 것. 읽는 쪽은 완성된 스냅샷만 본다.</div>
+  <aside class="notes">개발자에게 가장 쉬운 비유는 git입니다. 데이터 파일이 blob, 스냅샷이 커밋, 카탈로그가 브랜치 포인터를 관리하는 서버라고 보면 됩니다. 포인터 교체가 원자적이라 쓰다 만 상태가 보이지 않는다는 점을 강조해 주세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">Iceberg</span>
+  <h2>메타데이터 계층</h2>
+  <pre class="mermaid">
+flowchart LR
+  C["카탈로그: bronze.cd_measurements"] --&gt; M["metadata 파일"]
+  M --&gt; S2["스냅샷 (현재)"]
+  M --&gt; S1["스냅샷 (이전)"]
+  S2 --&gt; MF["매니페스트"]
+  MF --&gt; P1["Parquet 1"]
+  MF --&gt; P2["Parquet 2"]
+  </pre>
+  <ul>
+    <li><strong>warehouse</strong>: 테이블이 저장되는 곳 (S3 버킷)</li>
+    <li><strong>namespace</strong>: 테이블 묶음 = DB 스키마 (<code>bronze</code>, <code>silver</code>, <code>gold</code>)</li>
+  </ul>
+  <aside class="notes">세부 구조를 외울 필요는 없습니다. 카탈로그는 metadata 파일 위치만 알고, 나머지는 파일들이 서로를 가리키는 구조라는 것만 기억하면 됩니다. namespace는 데이터베이스의 스키마와 같습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">카탈로그</span>
+  <h2>왜 REST 카탈로그인가</h2>
+  <ul>
+    <li>Iceberg 프로젝트가 정한 <strong>표준 HTTP API</strong></li>
+    <li>Spark, Trino, DuckDB, PyIceberg가 같은 방식으로 붙는다</li>
+    <li>커밋 충돌 검사를 서버가 맡는다 → 테이블이 깨지지 않는다</li>
+  </ul>
+  <div class="note">동시에 같은 테이블에 커밋하면 한쪽이 실패한다 → 7장에서 해결</div>
+  <aside class="notes">카탈로그 종류는 Hive, Glue, SQL, REST 등 여러 가지입니다. REST는 표준 API라서 엔진을 가리지 않습니다. 우리 실습에서도 Dagster가 쓰고 DuckDB가 읽는데, 둘 다 REST 주소 하나만 알면 됩니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">실습 스택</span>
+  <h2>누가 무엇을 맡나</h2>
+  <pre class="mermaid">
+flowchart LR
+  IO["IO manager (PyIceberg)"] --&gt;|"메타데이터, 커밋"| K["Lakekeeper :8181"]
+  Q["DuckDB (lake_sql.py)"] --&gt;|"메타데이터"| K
+  K --&gt; PG["Postgres"]
+  IO --&gt;|"Parquet 쓰기"| S["RustFS :9000"]
+  Q --&gt;|"Parquet 읽기"| S
+  </pre>
+  <div class="tip">카탈로그는 메타데이터만, 데이터 파일은 S3로 직접. 데이터가 커져도 카탈로그가 병목이 되지 않는다.</div>
+  <aside class="notes">화살표 두 갈래를 구분해 보세요. 카탈로그와는 메타데이터만 주고받고, 실제 Parquet 파일은 S3에 직접 읽고 씁니다. RustFS 콘솔은 9001번 포트로 들어갈 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">실습 환경</span>
+  <h2>설계 문서와 다른 두 가지</h2>
+  <table>
+    <tr><th>설계</th><th>실제</th><th>바꾼 이유</th></tr>
+    <tr><td>MinIO</td><td><strong>RustFS</strong></td><td>MinIO 공식 커뮤니티 이미지를 더 이상 받을 수 없다. S3 API만 쓰므로 코드는 같다</td></tr>
+    <tr><td>iceberg-rest-fixture</td><td><strong>Lakekeeper</strong></td><td>fixture는 SQLite 저장 → 동시 커밋에서 <code>SQLITE_BUSY</code> 오류</td></tr>
+  </table>
+  <ul>
+    <li><code>catalog-init</code>: Lakekeeper bootstrap + warehouse <code>fablab</code> 등록</li>
+    <li><code>init_lake.py</code>: namespace <code>bronze</code>·<code>silver</code>·<code>gold</code> 미리 생성</li>
+  </ul>
+  <aside class="notes">실습 환경을 만들면서 바꾼 두 가지입니다. 둘 다 실무에서도 겪을 만한 이유라서 숨기지 않고 설명합니다. 특히 SQLite 기반 카탈로그가 동시 커밋에서 깨진 경험은 7장의 동시성 이야기와 이어집니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>lib/lake.py: 카탈로그 접속 정보</h2>
+<pre class="small"><code class="language-python" data-trim>
+uri = os.environ["FABLAB_CATALOG_URI"]
+if uri.startswith("http"):
+    return {
+        "type": "rest",
+        "uri": uri,
+        "warehouse": os.environ["FABLAB_WAREHOUSE"],
+        "s3.endpoint": os.environ["FABLAB_S3_ENDPOINT"],
+        "s3.access-key-id": os.environ["AWS_ACCESS_KEY_ID"],
+        "s3.secret-access-key": os.environ["AWS_SECRET_ACCESS_KEY"],
+        "s3.region": os.environ.get("AWS_REGION", "us-east-1"),
+        "s3.path-style-access": "true",
+    }
+return {"type": "sql", "uri": uri, "warehouse": os.environ["FABLAB_WAREHOUSE"]}
+</code></pre>
+  <ul>
+    <li><code>http...</code> → REST(실습 환경), 그 밖 → SQL(채점 테스트가 쓰는 임시 SQLite)</li>
+    <li><code>os.environ["X"]</code>: 없으면 <code>KeyError</code> → 설정 누락을 바로 알린다</li>
+  </ul>
+  <aside class="notes">catalog_properties_from_env 함수의 본문입니다. 같은 함수가 환경 변수에 따라 실습 환경의 REST 카탈로그와 채점 테스트가 쓰는 SQLite 카탈로그 중 하나를 고릅니다. os.environ은 값이 없으면 null 대신 예외를 내서, 설정이 빠졌을 때 조용히 넘어가지 않습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>IO manager 만들고 등록하기</h2>
+<pre class="small"><code class="language-python" data-trim>
+def make_iceberg_io_manager(properties: dict[str, str]) -&gt; PandasIcebergIOManager:
+    return PandasIcebergIOManager(
+        name="lake",
+        config=IcebergCatalogConfig(properties=properties),
+    )
+
+# defs/resources.py
+"io_manager": make_iceberg_io_manager(catalog_properties_from_env()),
+</code></pre>
+  <ul>
+    <li><code>io_manager</code>라는 이름 = 모든 asset의 기본 IO manager</li>
+    <li><strong>namespace를 지정하지 않는다</strong> → asset key prefix가 namespace</li>
+  </ul>
+  <aside class="notes">resource 이름이 io_manager이면 따로 지정하지 않은 모든 asset이 이걸 씁니다. 한 줄로 프로젝트 전체의 저장 위치가 바뀝니다. namespace를 일부러 비워 둔 이유는 다음 슬라이드에서 봅니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">핵심</span>
+  <h2>asset key = 테이블 이름</h2>
+  <table>
+    <tr><th>asset key</th><th>Iceberg 테이블</th><th>DuckDB</th></tr>
+    <tr><td><code>bronze/cd_measurements</code></td><td><code>bronze.cd_measurements</code></td><td><code>lake.bronze.cd_measurements</code></td></tr>
+    <tr><td><code>bronze/mes_lots</code></td><td><code>bronze.mes_lots</code></td><td><code>lake.bronze.mes_lots</code></td></tr>
+    <tr><td><code>silver/cd_measurements</code> (5장)</td><td><code>silver.cd_measurements</code></td><td><code>lake.silver.cd_measurements</code></td></tr>
+  </table>
+  <div class="warn">IO manager에 <code>namespace="bronze"</code>를 주면 모든 asset이 bronze로 간다. namespace는 IO manager가 만들어 주지 않으니 <code>init_lake.py</code>로 미리 만든다.</div>
+  <aside class="notes">Dagster의 asset key와 Iceberg 테이블 이름이 같은 체계를 따르게 하는 것이 목표입니다. UI에서 본 이름 그대로 SQL을 쓸 수 있으면 팀원 누구나 데이터를 찾기 쉽습니다. namespace는 플랫폼 쪽에서 미리 만들어 두는 것이 실무에서도 흔한 방식입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">원칙</span>
+  <h2><span class="layer bronze">Bronze</span>의 세 가지 원칙</h2>
+  <ol>
+    <li><strong>원본 그대로</strong>: 고치지 않고, 지우지 않고, 조인하지 않는다</li>
+    <li><strong>적재 정보만 덧붙인다</strong>: <code>source_file</code>, <code>drop_date</code>, <code>ingested_at</code></li>
+    <li><strong>파일이 없어도 스키마는 지킨다</strong>: 빈 표도 컬럼과 타입을 갖춘다</li>
+  </ol>
+  <div class="discuss"><strong>토론</strong>: 원본을 그대로 남겨 두면 어떤 상황에서 도움이 될까?</div>
+  <aside class="notes">정제 규칙이 바뀌어도 Bronze에 원본이 있으면 장비 파일을 다시 모으지 않고 다시 계산할 수 있습니다. source_file은 6장에서 이상한 값의 출처를 찾을 때 결정적인 단서가 됩니다. 우리 현장에서 원본을 다시 받아야 했던 경험이 있으면 나눠 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>적재 정보 컬럼 붙이기</h2>
+<pre class="small"><code class="language-python" data-trim>
+def load_drop_files(files: list[Path], parse: Callable[[Path], pd.DataFrame],
+                    empty: Callable[[], pd.DataFrame]) -&gt; pd.DataFrame:
+    frames = []
+    for path in files:
+        df = parse(path)
+        df["drop_date"] = pd.Timestamp(path.parent.name)
+        frames.append(df)
+    df = pd.concat(frames, ignore_index=True) if frames else empty()
+    df["drop_date"] = df.get("drop_date", pd.Series(index=df.index, dtype="datetime64[us]")).astype("datetime64[us]")
+    df["ingested_at"] = pd.Series(pd.Timestamp.now().floor("s"), index=df.index, dtype="datetime64[us]")
+    return df
+</code></pre>
+  <ul>
+    <li><code>Callable[[Path], pd.DataFrame]</code> ≈ C# <code>Func&lt;Path, DataFrame&gt;</code></li>
+    <li><code>datetime64[us]</code>: Iceberg timestamp는 마이크로초 단위 (pandas 기본은 나노초)</li>
+  </ul>
+  <aside class="notes">CD 파일과 결함 파일은 파서만 다르고 나머지가 같아서 파서를 함수 인자로 받습니다. 파일이 없으면 empty 함수로 스키마만 있는 빈 표를 만듭니다. 타입을 마이크로초로 맞추는 건 Iceberg와 정밀도를 맞추려는 것입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>Bronze asset</h2>
+<pre class="small"><code class="language-python" data-trim>
+@dg.asset(
+    key=["bronze", "cd_measurements"],
+    description="CD-SEM 계측 파일을 원본 그대로 적재한 Bronze 테이블",
+    **BRONZE,
+)
+def bronze_cd_measurements(context: dg.AssetExecutionContext, drop_zone: DropZone) -&gt; pd.DataFrame:
+    files = drop_zone.all_files("cdsem")
+    df = load_drop_files(files, parse_cd_file, empty_cd_frame)
+    context.log.info(f"파일 {len(files)}개, {len(df)}행")
+    return df
+</code></pre>
+  <ul>
+    <li><code>key=</code>: 함수 이름과 상관없이 key를 정한다</li>
+    <li><code>**BRONZE</code>: 딕셔너리를 키워드 인자로 펼침 (TS의 <code>{...obj}</code>)</li>
+    <li><code>kinds={"iceberg", "pandas"}</code>: UI 아이콘</li>
+  </ul>
+  <aside class="notes">마지막 return df는 2장과 똑같습니다. 달라진 것은 이 값을 받는 IO manager뿐입니다. 테이블이 없으면 IO manager가 DataFrame의 컬럼과 타입을 보고 새로 만듭니다. BRONZE 딕셔너리는 5장부터 그룹, 파티션 같은 공통 설정이 늘어나는 자리입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">그래프</span>
+  <h2>바뀐 그래프</h2>
+  <pre class="mermaid">
+flowchart LR
+  DZ["drop 폴더"] -.-&gt; B1["bronze/cd_measurements"]
+  DZ -.-&gt; B2["bronze/defects"]
+  MES["MES DB"] -.-&gt; B3["bronze/mes_lots"]
+  </pre>
+  <ul>
+    <li>3장의 asset은 모두 지운다 (5장에서 Silver·Gold로 다시)</li>
+    <li>MES는 <code>SELECT *</code>: 지금 안 쓰는 컬럼도 남긴다</li>
+    <li>점선(원천)은 아직 그래프에 없다 → 6장 external asset</li>
+  </ul>
+  <aside class="notes">그래프가 오히려 단순해졌습니다. 서로 연결되지 않은 Bronze asset 세 개뿐입니다. 원천 시스템은 아직 그래프에 보이지 않는데, 6장에서 external asset으로 올립니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">조회</span>
+  <h2>DuckDB로 SQL 조회</h2>
+<pre><code class="language-powershell" data-trim>
+docker compose exec dagster python /lab/scripts/lake_sql.py
+docker compose exec dagster python /lab/scripts/lake_sql.py "SELECT count(*) FROM lake.bronze.cd_measurements"
+</code></pre>
+  <ul>
+    <li><code>lake_sql.py</code>: REST 카탈로그를 <code>lake</code>로 ATTACH</li>
+    <li>인자 없으면 테이블 목록</li>
+    <li>기본 데이터(7일): <code>bronze.cd_measurements</code> 945행</li>
+  </ul>
+  <aside class="notes">Dagster가 쓴 테이블을 DuckDB가 같은 카탈로그를 통해 바로 읽습니다. 다른 도구로도 같은 방식으로 붙을 수 있다는 것이 테이블 포맷과 REST 카탈로그의 장점입니다. 실습에서 여러 쿼리를 직접 쳐 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">스냅샷</span>
+  <h2>다시 materialize하면?</h2>
+  <ul>
+    <li>기본 write mode = overwrite → 행 수는 그대로</li>
+    <li>하지만 이전 상태는 지워지지 않고 <strong>스냅샷 이력이 늘어난다</strong></li>
+    <li>PyIceberg: <code>catalog.load_table(...).history()</code></li>
+    <li>RustFS 콘솔: <code>warehouse/lake/</code> 아래 <code>metadata/</code>, <code>data/</code></li>
+  </ul>
+  <div class="note">옛 스냅샷 덕분에 time travel이 가능하다. 운영에서는 오래된 스냅샷을 주기적으로 정리(expire)한다.</div>
+  <aside class="notes">이력 확인 코드는 Lab의 선택 단계에 있습니다. 실습 환경에서 아직 실행해 확인하지 않은 코드라, 오류가 나면 같이 보면 됩니다. 한 번 materialize에 스냅샷이 몇 개 생기는지는 커밋 방식에 따라 다르니 숫자보다 이력이 늘어난다는 점에 집중하세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">더 보기</span>
+  <h2>다른 IO manager들</h2>
+  <table>
+    <tr><th>IO manager</th><th>주고받는 값</th></tr>
+    <tr><td>PyArrow</td><td>Arrow 테이블 (기본형)</td></tr>
+    <tr><td><strong>Pandas</strong> (우리)</td><td>pandas DataFrame</td></tr>
+    <tr><td>Polars 등</td><td>각 라이브러리의 DataFrame</td></tr>
+  </table>
+  <div class="tip">어느 것을 써도 asset 구조는 같다. 돌려주는 표의 종류만 다르다.</div>
+  <aside class="notes">설계 문서에서는 PyArrow IO manager를 쓰려고 했지만, 팀원 모두에게 익숙한 pandas로 바꿨습니다. 데이터가 커지면 Polars 같은 다른 IO manager로 옮기는 것도 고려할 수 있습니다.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li>IO manager = 저장(handle_output) + 읽기(load_input). asset은 무엇을, IO manager는 어디에</li>
+    <li>Iceberg = Parquet 묶음을 테이블로. 카탈로그가 현재 metadata를 가리킨다</li>
+    <li>REST 카탈로그(Lakekeeper) + S3(RustFS): Dagster와 DuckDB가 함께 쓴다</li>
+    <li>namespace를 비워 두면 key prefix가 namespace. namespace는 미리 만든다</li>
+    <li><span class="layer bronze">Bronze</span> = 원본 그대로 + <code>source_file</code>·<code>drop_date</code>·<code>ingested_at</code></li>
+  </ul>
+  <aside class="notes">다섯 줄을 같이 읽고 질문을 받으세요. 특히 key prefix와 namespace의 관계는 5장에서 레이어를 나눌 때 바로 다시 씁니다.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>Bronze 테이블을 Iceberg에 적재하기</strong> — <code>lab/exercises/ch04/README.md</code>
+    <ol>
+      <li><code>lib/lake.py</code> 작성, <code>io_manager</code> 등록</li>
+      <li><code>defs/measurements.py</code> 지우고 <code>defs/bronze/</code> 만들기</li>
+      <li>Bronze asset 3개 → Materialize all</li>
+      <li><code>lake_sql.py</code>로 조회, (선택) 스냅샷 이력 보기</li>
+      <li>채점: <code>docker compose exec dagster bash /lab/scripts/test.sh ch04</code></li>
+    </ol>
+  </div>
+  <aside class="notes">Lab은 40분 정도 걸립니다. lib/lake.py는 책을 보면서 그대로 써도 괜찮습니다. 막히면 catchup.sh ch04로 정답 상태로 맞추고 조회와 스냅샷 단계만 해 봐도 됩니다.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>

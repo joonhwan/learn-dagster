@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>06. 데이터 계보 — Dagster 학습 코스</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="vendor/reveal/dist/theme/white.css">
+  <link rel="stylesheet" href="vendor/reveal/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="theme/course.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <div class="chapter-no">06</div>
+  <h1>데이터 계보</h1>
+  <div class="subtitle">Gold의 숫자 하나에서 장비 파일 하나까지</div>
+  <div class="meta"><span class="level intermediate">중급</span> Dagster로 만드는 반도체 데이터 레이크하우스</div>
+</section>
+
+<section>
+  <h2>오늘 할 일</h2>
+  <ul>
+    <li>원천(장비 파일, MES)을 external asset으로 등록</li>
+    <li><code>deps=</code>, <code>internal_asset_deps</code>로 정확하게 잇기</li>
+    <li>스키마 · 행 수 · 컬럼 계보 메타데이터</li>
+    <li>owner와 tag</li>
+    <li>asset selection으로 영향도 분석 → 원천까지 거슬러 올라가기</li>
+  </ul>
+  <aside class="notes">5장까지 만든 파이프라인은 동작은 하지만, 문제가 생겼을 때 출처를 찾기 어렵습니다. 오늘은 그래프에 출발점과 컬럼 정보, 책임자를 채워서 "이 숫자는 어디서 왔나"에 답할 수 있게 만듭니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">상황</span>
+  <h2>"이 로트 수율, 이상한데요?"</h2>
+  <ol>
+    <li>수율은 어느 테이블에서 계산했나?</li>
+    <li>합격 여부는 어떤 컬럼에서 나왔나?</li>
+    <li>그 컬럼은 어느 장비, 어느 파일에서 왔나?</li>
+    <li>그 파일과 스펙 기준은 누가 관리하나?</li>
+  </ol>
+  <div class="statement">계보 = 이 질문들에 답하는 <span class="hl">지도</span></div>
+  <aside class="notes">현장에서 실제로 받을 법한 연락으로 시작합니다. 네 질문에 답하려면 테이블 계보, 컬럼 계보, 원천 정보, 책임자 정보가 모두 필요합니다. 지금 우리 팀은 이런 연락을 받으면 어떻게 추적하는지 먼저 이야기해 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">개념</span>
+  <h2>지금 그래프에 없는 것</h2>
+  <div class="cols three">
+    <div class="box"><h3>출발점</h3>그래프가 Bronze에서 끊긴다. 장비 파일과 MES가 안 보인다</div>
+    <div class="box"><h3>테이블 정보</h3>컬럼, 타입, 행 수를 열어 봐야 안다</div>
+    <div class="box"><h3>컬럼 연결</h3>"이 컬럼은 저 컬럼에서" 정보가 없다</div>
+  </div>
+  <div class="tip">+ owner: 누구에게 물어봐야 하나</div>
+  <aside class="notes">2장부터 Dagster가 그려 준 의존성 그래프가 계보의 뼈대였습니다. 오늘은 여기에 세 가지와 책임자 정보를 더합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>external asset: <code>dg.AssetSpec</code></h2>
+<pre class="small"><code class="language-python" data-trim>
+cdsem_files = dg.AssetSpec(
+    key=["source", "cdsem_files"],
+    description="CD-SEM 계측 장비가 drop/cdsem/&lt;장비&gt;/&lt;날짜&gt;/ 에 떨어뜨리는 CSV 파일",
+    group_name="sources",
+    kinds={"file"},
+    owners=["team:equipment"],
+    metadata={"path": "lab/drop/cdsem", "format": "# KEY=VALUE 헤더 + CSV 표"},
+)
+
+mes_tables = [
+    dg.AssetSpec(key=["source", "mes", table], group_name="sources",
+                 kinds={"postgres"}, owners=["team:mes"], ...)
+    for table in MES_TABLES
+]
+</code></pre>
+  <ul>
+    <li>함수 없이 명세만. 그래프에는 보이지만 <strong>Materialize 버튼이 없다</strong></li>
+  </ul>
+  <aside class="notes">Dagster가 만들지 않는 데이터를 external asset이라고 합니다. AssetSpec으로 이름, 설명, 책임자를 적기만 하면 그래프에 출발점으로 나타납니다. 슬라이드의 MES 부분은 줄여 썼으니 전체는 책을 보세요. MES_TABLES 목록도 이 파일로 옮겨서 한 곳에서 관리합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>deps: 값 없이 연결선만</h2>
+<pre><code class="language-python" data-trim>
+@dg.asset(
+    key=["bronze", "cd_measurements"],
+    deps=[["source", "cdsem_files"]],
+    description="CD-SEM 계측 파일을 원본 그대로 적재한 Bronze 테이블",
+    **BRONZE,
+)
+</code></pre>
+  <table>
+    <tr><th></th><th><code>ins=</code></th><th><code>deps=</code></th></tr>
+    <tr><td>계보 연결선</td><td>O</td><td>O</td></tr>
+    <tr><td>실행 순서</td><td>O</td><td>O</td></tr>
+    <tr><td>값을 인자로 넣어 줌</td><td>O</td><td><strong>X</strong></td></tr>
+  </table>
+  <aside class="notes">Bronze는 파일을 DropZone resource로 직접 읽습니다. 원천 asset의 값을 IO manager로 받을 일이 없으니 연결선만 긋는 deps를 씁니다. 다른 테이블을 SQL로 직접 읽는 경우에도 deps를 씁니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>internal_asset_deps: multi_asset 계보 바로잡기</h2>
+<pre class="small"><code class="language-python" data-trim>
+@dg.multi_asset(
+    outs={f"mes_{t}": _bronze_out(t) for t in MES_TABLES},
+    deps=[["source", "mes", t] for t in MES_TABLES],
+    internal_asset_deps={f"mes_{t}": {dg.AssetKey(["source", "mes", t])} for t in MES_TABLES},
+)
+</code></pre>
+  <div class="cols">
+    <div class="box"><h3>없으면</h3>출력마다 원천 5개 모두에 의존 → 선 25개, <code>mes_lots</code> 상류에 <code>tools</code>까지</div>
+    <div class="box"><h3>있으면</h3>출력 이름 → 실제 상류 집합. 원천과 Bronze가 1:1</div>
+  </div>
+  <aside class="notes">Lab에서 일부러 internal_asset_deps 없이 먼저 Reload해 보게 합니다. 엉뚱한 계보가 그려지는 것을 직접 보면 왜 필요한지 바로 이해됩니다. 값이 집합인 이유는 출력 하나가 여러 상류에 의존할 수 있기 때문입니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">그래프</span>
+  <h2>출발점이 생긴 그래프</h2>
+  <pre class="mermaid">
+flowchart LR
+  F1["source/cdsem_files"] --&gt; B1["bronze/cd_measurements"]
+  F2["source/inspection_files"] --&gt; B2["bronze/defects"]
+  M1["source/mes/spec_limits"] --&gt; B3["bronze/mes_spec_limits"]
+  M2["source/mes/lots"] --&gt; B4["bronze/mes_lots"]
+  B1 --&gt; S1["silver/cd_measurements"]
+  B3 --&gt; S1
+  B2 --&gt; S2["silver/defects"]
+  S1 --&gt; G1["gold/wafer_quality"]
+  S2 --&gt; G1
+  G1 --&gt; G2["gold/lot_yield"]
+  B4 --&gt; G2
+  </pre>
+  <aside class="notes">MES 원천은 두 개만 그렸고 cd_spc도 생략했습니다. 실제 UI에서는 sources 그룹에 원천 일곱 개가 모두 보입니다. 이제 Gold에서 장비 파일까지 선이 끊기지 않고 이어집니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">메타데이터</span>
+  <h2>Dagster가 알아보는 키</h2>
+  <table>
+    <tr><th>키</th><th>값</th><th>UI</th></tr>
+    <tr><td><code>dagster/column_schema</code></td><td><code>dg.TableSchema</code></td><td>컬럼 이름 · 타입 표</td></tr>
+    <tr><td><code>dagster/row_count</code></td><td>정수</td><td>행 수, 시간에 따른 변화</td></tr>
+    <tr><td><code>dagster/column_lineage</code></td><td><code>dg.TableColumnLineage</code></td><td>컬럼별 상류 컬럼</td></tr>
+  </table>
+  <ul>
+    <li>다른 키(<code>files</code>, <code>dropped_missing</code>)도 자유롭게 붙일 수 있다</li>
+    <li>도우미는 <code>lib/metadata.py</code>에 모았다</li>
+  </ul>
+  <aside class="notes">dagster 슬래시로 시작하는 키는 Dagster가 의미를 알고 특별하게 보여 줍니다. 나머지 키도 asset 화면에 그대로 보입니다. 숫자 메타데이터는 materialize할 때마다 쌓이므로 행 수가 갑자기 줄었는지 같은 변화를 볼 수 있습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>lib/metadata.py</h2>
+<pre class="small"><code class="language-python" data-trim>
+# table_metadata(df): df.dtypes로 TableSchema + len(df) (책 참고)
+
+def column_lineage(deps: dict[str, list[tuple[str, str]]]) -&gt; dict:
+    return {
+        "dagster/column_lineage": dg.TableColumnLineage(
+            deps_by_column={
+                column: [dg.TableColumnDep(asset_key=dg.AssetKey.from_user_string(a), column_name=c) for a, c in ups]
+                for column, ups in deps.items()
+            }
+        )
+    }
+</code></pre>
+  <aside class="notes">column_lineage 도우미는 간단한 딕셔너리를 받아서 여러 겹의 Dagster 객체로 바꿔 줍니다. 이 도우미 덕분에 asset 코드에서는 "내 컬럼: 상류 key, 상류 컬럼" 모양으로 짧게 적을 수 있습니다. tuple[str, str]은 C#의 (string, string) 튜플과 같습니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">코드</span>
+  <h2>asset에 붙이기</h2>
+<pre class="small"><code class="language-python" data-trim>
+# Bronze
+context.add_output_metadata({**table_metadata(df), "files": len(files)})
+# multi_asset은 출력마다
+yield dg.Output(df, output_name=f"mes_{table}", metadata=table_metadata(df))
+# Silver
+context.add_output_metadata({
+    **table_metadata(out),
+    **column_lineage({
+        "in_spec": [("bronze/cd_measurements", "cd_nm"), ("bronze/mes_spec_limits", "lsl_nm"),
+                    ("bronze/mes_spec_limits", "usl_nm")],
+    }),
+    "dropped_missing": dropped_missing,
+    "dropped_duplicates": dropped_duplicates,
+})
+</code></pre>
+  <aside class="notes">딕셔너리 앞의 별표 두 개는 TS의 spread와 같아서 여러 딕셔너리를 하나로 합칩니다. Silver 예시는 in_spec 한 컬럼만 남기고 줄였습니다. dropped_missing 같은 숫자는 장비 쪽 이상을 알아채는 신호가 되고, 9장에서 asset check로 발전시킵니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">주의</span>
+  <h2>컬럼 계보는 손으로 적는다</h2>
+  <ul>
+    <li>Dagster가 pandas 코드를 분석하는 것이 <strong>아니다</strong></li>
+    <li>계산 로직을 고치면 메타데이터도 함께 고쳐야 한다</li>
+    <li>dbt 같은 SQL 도구와 쓰면 자동으로 채워지기도 한다</li>
+  </ul>
+  <div class="warn">컬럼 계보 <strong>그래프 화면은 Dagster+ 전용</strong>. OSS에서는 메타데이터가 <strong>JSON</strong>으로 보인다.</div>
+  <aside class="notes">이 점은 분명히 짚고 넘어가야 합니다. 우리가 쓰는 오픈소스 Dagster에서는 컬럼 계보가 그래프로 그려지지 않고 JSON으로만 보입니다. 그래도 asset 화면에서 바로 읽을 수 있고, 나중에 다른 도구로 내보낼 수도 있어서 적어 둘 가치는 있습니다. 손으로 유지하는 비용이 어느 정도까지 감당할 만한지 이야기해 보세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">메타데이터</span>
+  <h2>owner와 tag</h2>
+<pre><code class="language-python" data-trim>
+GOLD = dict(
+    group_name="gold",
+    kinds={"iceberg", "pandas"},
+    owners=["team:fab-data"],
+    tags={"layer": "gold"},
+)
+</code></pre>
+  <table>
+    <tr><th>장치</th><th>개수</th><th>쓰임</th></tr>
+    <tr><td><code>group_name</code></td><td>하나</td><td>UI에서 묶는 단위</td></tr>
+    <tr><td><code>kinds</code></td><td>여러 개</td><td>기술 스택</td></tr>
+    <tr><td><code>tags</code></td><td>여러 개 (키-값)</td><td>그 밖의 분류, 검색과 선택</td></tr>
+    <tr><td><code>owners</code></td><td>여러 개</td><td>책임자: <code>team:이름</code> 또는 이메일</td></tr>
+  </table>
+  <aside class="notes">원천은 장비팀과 MES팀, Bronze부터 Gold까지는 우리 팀입니다. 문제가 생겼을 때 누구에게 연락할지가 그래프에 적혀 있는 셈입니다. layer 태그는 group과 겹치지만, 나중에 group 기준을 바꿀 때를 대비해 둡니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">선택 문법</span>
+  <h2>asset selection</h2>
+  <table>
+    <tr><th>문법</th><th>뜻</th></tr>
+    <tr><td><code>+key:"gold/lot_yield"</code></td><td>모든 상류</td></tr>
+    <tr><td><code>1+key:"gold/lot_yield"</code></td><td>한 단계 위 상류만</td></tr>
+    <tr><td><code>key:"source/mes/spec_limits"+</code></td><td>모든 하류</td></tr>
+    <tr><td><code>owner:"team:equipment"</code></td><td>owner로</td></tr>
+    <tr><td><code>tag:"layer"="silver"</code></td><td>태그 값으로</td></tr>
+    <tr><td><code>group:"gold"</code>, <code>kind:"iceberg"</code></td><td>그룹, kind로</td></tr>
+    <tr><td><code>and</code> · <code>or</code> · <code>not</code>, <code>roots()</code> · <code>sinks()</code></td><td>조합, 시작점 · 끝점</td></tr>
+  </table>
+  <div class="warn">숫자 없는 <code>+</code> = <strong>모든 단계</strong>. 한 단계만 원하면 <code>1+</code>처럼 숫자를 붙인다</div>
+  <aside class="notes">UI의 Lineage 화면 입력창과 CLI의 --assets 옵션에서 같은 문법을 씁니다. 더하기 기호가 왼쪽이면 상류, 오른쪽이면 하류입니다. 공식 레퍼런스에 따르면 숫자 없는 더하기는 끝까지 따라가므로, 2장에서 한 단계라고 설명한 부분과 헷갈리지 않도록 이 장부터는 단계 수를 숫자로 명시합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">CLI</span>
+  <h2>컨테이너 셸에서 골라 보기</h2>
+<pre><code class="language-bash" data-trim>
+dg list defs --assets '+key:"gold/lot_yield"'
+dg list defs --assets 'key:"source/mes/spec_limits"+'
+dg list defs --assets 'owner:"team:equipment"+ and group:"gold"'
+dg list defs --assets 'roots(*)'
+</code></pre>
+  <ul>
+    <li>바깥은 작은따옴표, 안은 큰따옴표</li>
+    <li>PowerShell에서 바로 넘기면 따옴표가 깨지기 쉽다 → 컨테이너 셸 안에서</li>
+    <li><code>dg launch --assets</code>에는 <code>source/...</code>를 넣지 않는다</li>
+  </ul>
+  <aside class="notes">공식 문서 예시를 따른 명령이고, 실습 환경에서는 아직 실행해 확인하지 않았습니다. 같이 실행해 보고 결과가 다르면 기록해 둡시다. external asset은 materialize할 수 없으니 launch할 때는 원천을 선택에서 빼야 합니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">시나리오</span>
+  <h2>원천까지 거슬러 올라가기</h2>
+  <pre class="mermaid">
+flowchart RL
+  G2["lot_yield.yield_pct"] --&gt; G1["wafer_quality.passed"]
+  G1 --&gt; S1["silver cd.in_spec"]
+  G1 --&gt; S2["silver defects.is_killer"]
+  S1 --&gt; B1["bronze cd.cd_nm"]
+  S1 --&gt; B3["mes_spec_limits"]
+  B1 --&gt; F1["source/cdsem_files"]
+  B3 --&gt; M1["source/mes/spec_limits"]
+  </pre>
+  <aside class="notes">수율에서 출발해 컬럼 계보를 따라 원천까지 가는 경로입니다. 다음 슬라이드에서 이 경로를 다섯 단계로 나눠 실제로 따라갑니다.</aside>
+</section>
+
+<section>
+  <span class="kicker">시나리오</span>
+  <h2>다섯 단계</h2>
+  <ol>
+    <li><strong>테이블 계보</strong>: <code>+key:"gold/lot_yield"</code></li>
+    <li><strong>컬럼 계보</strong>: <code>yield_pct</code> ← <code>passed</code> ← <code>in_spec</code>, <code>is_killer</code></li>
+    <li><strong>웨이퍼</strong>: <code>gold.wafer_quality WHERE NOT passed</code></li>
+    <li><strong>파일</strong>: <code>silver.cd_measurements WHERE NOT in_spec</code> → <code>source_file</code></li>
+    <li><strong>책임자</strong>: <code>source/cdsem_files</code> owner = <code>team:equipment</code></li>
+  </ol>
+  <div class="tip">4장에서 Bronze에 붙인 <code>source_file</code>이 여기서 쓸모를 보인다</div>
+  <aside class="notes">이상 데이터를 만든 상태라면 Lab에서 이 다섯 단계를 그대로 따라 할 수 있습니다. 4단계에서 Silver에 source_file 컬럼이 살아 있다는 점이 결정적입니다. 적재 정보 컬럼을 왜 붙였는지 여기서 다시 확인하세요.</aside>
+</section>
+
+<section>
+  <span class="kicker">시나리오</span>
+  <h2>반대 방향: 영향도 분석</h2>
+  <div class="statement">"다음 주에 GATE 레시피 스펙 한계를 바꿉니다"</div>
+<pre><code class="language-bash" data-trim>
+dg list defs --assets 'key:"source/mes/spec_limits"+'
+</code></pre>
+  <ul>
+    <li><span class="layer bronze">Bronze</span> <code>mes_spec_limits</code> → <span class="layer silver">Silver</span> <code>cd_measurements</code> → <span class="layer gold">Gold</span> 3개</li>
+    <li>바뀌기 전에 누구에게 알릴지, 무엇을 다시 만들지 안다</li>
+  </ul>
+  <div class="discuss"><strong>토론</strong>: 우리 현장에서 원천이 바뀌는 일은 무엇이 있나? 지금은 그 영향을 어떻게 파악하나?</div>
+  <aside class="notes">거슬러 올라가는 것이 원인 분석이라면, 내려가는 것은 영향도 분석입니다. 스펙 변경, 장비 교체, 파일 형식 변경 같은 일이 생기기 전에 영향 범위를 알 수 있습니다. 팀의 실제 사례를 들어 보세요.</aside>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <ul>
+    <li>원천은 <code>dg.AssetSpec</code>(external asset)으로. 그래프에 보이지만 materialize하지 않는다</li>
+    <li><code>deps=</code>는 연결선만, multi_asset은 <code>internal_asset_deps</code>까지</li>
+    <li><code>dagster/column_schema</code> · <code>row_count</code> · <code>column_lineage</code> (컬럼 계보는 손으로)</li>
+    <li>컬럼 계보 그래프는 Dagster+ 전용, OSS는 JSON</li>
+    <li>owner · tag + selection 문법으로 원인 분석과 영향도 분석</li>
+  </ul>
+  <aside class="notes">질문을 받고, 토론에서 나온 실제 사례를 정리해 두면 좋습니다. 다음 장에서는 파티션을 다루는데, 계보와 메타데이터는 그대로 유지됩니다.</aside>
+</section>
+
+<section>
+  <h2>Lab</h2>
+  <div class="lab">
+    <strong>원천부터 Gold까지 계보 잇기</strong> — <code>lab/exercises/ch06/README.md</code>
+    <ol>
+      <li><code>defs/sources.py</code>: 원천 7개</li>
+      <li>Bronze에 <code>deps</code>, MES에 <code>internal_asset_deps</code></li>
+      <li><code>lib/metadata.py</code> + 모든 테이블에 메타데이터, owner, tag</li>
+      <li>selection 문법 연습, 이상 데이터로 시나리오 따라가기</li>
+      <li>채점: <code>docker compose exec dagster bash /lab/scripts/test.sh ch06</code></li>
+    </ol>
+  </div>
+  <aside class="notes">Lab은 45분 정도 걸립니다. 시나리오 단계는 혼자보다 둘이 같이 하면서 답을 정리하면 좋습니다. 컬럼 계보를 어디까지 적을지는 각자 판단해 보고 비교해 보세요.</aside>
+</section>
+
+</div></div>
+<script src="vendor/reveal/dist/reveal.js"></script>
+<script src="vendor/reveal/plugin/highlight/highlight.js"></script>
+<script src="vendor/reveal/plugin/notes/notes.js"></script>
+<script src="vendor/reveal/plugin/zoom/zoom.js"></script>
+<script src="vendor/reveal/plugin/search/search.js"></script>
+<script src="vendor/mermaid/mermaid.min.js"></script>
+<script src="theme/course.js"></script>
+</body>
+</html>
