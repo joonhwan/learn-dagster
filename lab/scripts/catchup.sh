@@ -21,5 +21,10 @@ if [ -d "$SNAP/tests" ]; then
   [ -d "$WS/tests" ] && mv "$WS/tests" "$BACKUP/tests"
   cp -r "$SNAP/tests" "$WS/tests"
 fi
+cp "$WS/pyproject.toml" "$BACKUP/pyproject.toml"
 cp "$SNAP/pyproject.toml" "$WS/pyproject.toml"
 echo "✔ $CH 정답 스냅샷으로 맞췄습니다. UI에서 'Reload definitions'를 누르거나 'docker compose restart dagster'를 실행하세요."
+# 7장부터는 테이블에 partition이 있다. 앞 장의 테이블이나 이상 데이터가 남아 있으면 run이 실패한다.
+if [ "${CH#ch}" -ge 7 ] 2>/dev/null; then
+  echo "ℹ 앞 장을 건너뛰고 왔다면 'bash /lab/scripts/fresh_lake.sh'로 레이크와 drop 폴더를 깨끗한 상태로 만드세요."
+fi

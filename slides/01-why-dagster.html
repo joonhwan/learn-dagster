@@ -266,7 +266,7 @@ flowchart LR
     # depends_on 생략
     environment: *dagster-env
     working_dir: /lab/workspace
-    ports: ["3000:3000", "5678:5678"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:5678:5678"]
     volumes:
       - ./:/lab
 </code></pre>

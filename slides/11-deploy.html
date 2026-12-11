@@ -94,7 +94,7 @@ flowchart LR
   prod-webserver:
     # ... (가운데 줄 생략)
     environment: *prod-env
-    ports: ["3001:3000"]
+    ports: ["127.0.0.1:3001:3000"]
 </code></pre>
   <ul>
     <li><code>&amp;</code> 앵커, <code>&lt;&lt;: *</code> 병합 = <code>appsettings.Production.json</code>이 덮어쓰기</li>

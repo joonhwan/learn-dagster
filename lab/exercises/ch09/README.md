@@ -21,6 +21,12 @@ cd lab
 docker compose exec dagster bash /lab/scripts/catchup.sh ch08
 ```
 
+> **앞 장을 건너뛰고 왔다면**: `catchup.sh`는 코드만 맞춥니다. 레이크에는 6장까지의 partition 없는 테이블이, drop 폴더에는 5·6장의 이상 데이터가 남아 있을 수 있습니다. 그러면 run이 실패합니다. 아래 명령으로 레이크와 drop 폴더를 깨끗하게 만들고 MES 테이블을 다시 채운 뒤 시작하세요.
+>
+> ```powershell
+> docker compose exec dagster bash /lab/scripts/fresh_lake.sh
+> ```
+
 그다음 UI에서 **Reload**를 누릅니다. UI의 **Automation**에서 `measurement_files_sensor`가 **꺼져 있는지** 확인하세요. 켜져 있으면 이 Lab에서 파일을 바꿀 때마다 run이 저절로 떠서 헷갈립니다.
 
 ## 단계
@@ -134,7 +140,7 @@ pytest tests -q
 3. `lab` 폴더의 PowerShell에서 디버그 대기 상태로 실행합니다. 터미널이 멈춘 채 기다리면 정상입니다.
 
 ```powershell
-docker compose exec dagster bash -c "cd /lab/workspace && python -m debugpy --listen 0.0.0.0:5678 --wait-for-client -m dagster asset materialize -m fablab.definitions -a defs --select silver/cd_measurements --partition 2026-12-01 --config-json '{\"execution\": {\"config\": {\"in_process\": {}}}}'"
+docker compose exec dagster bash /lab/scripts/debug_asset.sh silver/cd_measurements 2026-12-01
 ```
 
 4. VS Code의 **실행 및 디버그**에서 "Dagster 컨테이너에 붙기 (debugpy)"를 고르고 F5를 누릅니다.

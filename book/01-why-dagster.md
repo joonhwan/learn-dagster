@@ -290,7 +290,7 @@ RustFS와 Lakekeeper가 왜 필요한지는 4장에서 자세히 다룬다. 지�
       catalog-init: { condition: service_completed_successfully }
     environment: *dagster-env
     working_dir: /lab/workspace
-    ports: ["3000:3000", "5678:5678"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:5678:5678"]
     volumes:
       - ./:/lab
 ```
@@ -299,6 +299,7 @@ RustFS와 Lakekeeper가 왜 필요한지는 4장에서 자세히 다룬다. 지�
 - `working_dir: /lab/workspace`: `docker compose exec dagster ...`로 명령을 실행하면 이 폴더에서 시작한다.
 - `environment: *dagster-env`: 파일 위쪽에 모아 둔 환경 변수 묶음을 그대로 쓴다는 YAML 문법이다. MES 접속 정보(`MES_HOST`, `MES_USER` 등), 측정 파일 폴더(`FABLAB_DROP_DIR`), 카탈로그 주소가 여기에 들어 있다. 3장에서 이 환경 변수를 resource로 읽는다.
 - `depends_on`: Postgres가 준비되고 카탈로그 초기화가 끝난 뒤에 시작한다.
+- `ports`: 컨테이너의 3000번(UI)과 5678번(디버거) 포트를 호스트에 연다. 앞에 `127.0.0.1:`을 붙여서 내 PC에서만 접속할 수 있게 했다. 이걸 빼면 같은 네트워크의 다른 PC에서도 접속할 수 있다. 특히 디버거 포트는 붙는 쪽이 아무 코드나 실행할 수 있으므로 밖에 열면 안 된다.
 
 비밀번호 같은 값은 `lab/.env` 파일에 있다(`POSTGRES_USER=fab` 등). Compose가 `${POSTGRES_USER}` 자리에 이 값을 채운다. 실습 환경이라 기본값을 그대로 두었을 뿐, 실무에서는 이렇게 하면 안 된다.
 

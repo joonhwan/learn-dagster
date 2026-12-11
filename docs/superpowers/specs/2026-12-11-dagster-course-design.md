@@ -242,3 +242,8 @@ Dagster에서는 레이어를 asset key prefix와 group으로 나누고, Iceberg
 | 채점 테스트 | 챕터별 테스트 | 개념별 suite(`tests/suites`)를 챕터별 파일이 모아 씀. SQLite 카탈로그와 `mes_test` DB로 격리 | 앞 챕터를 고쳤을 때 고칠 곳을 줄임 |
 | 0장 연습문제 위치 | `lab/exercises/ch00` | `lab/starter/py101` → `lab/workspace/py101` | 학생 작업이 `git pull`과 충돌하지 않게 |
 | 파일럿 검토(6.7의 4단계) | 0~2장 사용자 검토 | 생략 | 사용자가 확인 없이 끝까지 실행하라고 지시 |
+| 9장 blocking check 범위 | 스펙 이탈·결측을 막는 blocking check (Silver 물리 범위 체크 포함) | CD **결측**만 Bronze에서 막고, 스펙 이탈은 Silver의 `in_spec=False`로 통과시켜 Gold 불합격으로 드러냄 | 스펙 이탈은 데이터 오류가 아니라 공정 결과다. 막으면 불량 웨이퍼가 리포트에서 사라진다(9장 책에 설명) |
+| Gold asset 구성 | `gold/defect_density`, "Gold 행 수 > 0" 체크 | `gold/wafer_quality`, `lot_yield`, `cd_spc`와 수율 체크 | 결함 밀도는 `wafer_quality`에 열로 들어감. 빈 날짜를 정상으로 다루므로 행 수 체크는 맞지 않음 |
+| 10장 테스트 | `test_component_defs_load` | s10 suite가 component로 만든 asset key·체크가 9장과 같은지 검사 | 정의가 로드되는지보다 9장과 같은 그래프가 나오는지가 학습 목표 |
+| 실습 환경 고정 | — | 이미지 태그(rustfs는 digest)와 Python 패키지 버전을 모두 고정, 포트는 127.0.0.1에만 공개 | 세 사람이 다른 날 빌드해도 같은 환경. debugpy(5678)가 LAN에 열리지 않게 |
+| 따라잡기 | `catchup.sh`로 코드만 | 7장 이후에는 `fresh_lake.sh`(레이크 비우기, 정상 데이터, MES 다시 채우기)를 안내 | 코드만 맞추면 앞 장의 테이블·이상 데이터 때문에 run이 실패 |

@@ -21,6 +21,12 @@ cd lab
 docker compose exec dagster bash /lab/scripts/catchup.sh ch10
 ```
 
+> **앞 장을 건너뛰고 왔다면**: `catchup.sh`는 코드만 맞춥니다. 레이크에는 6장까지의 partition 없는 테이블이, drop 폴더에는 5·6장의 이상 데이터가 남아 있을 수 있습니다. 그러면 run이 실패합니다. 아래 명령으로 레이크와 drop 폴더를 깨끗하게 만들고 MES 테이블을 다시 채운 뒤 시작하세요.
+>
+> ```powershell
+> docker compose exec dagster bash /lab/scripts/fresh_lake.sh
+> ```
+
 개발용 `dagster` 서비스(3000번)는 켜 둔 채로 진행해도 됩니다. 다만 **두 UI에서 같은 파티션을 동시에 실행하지 마세요.** 레이크하우스는 함께 쓰지만 pool은 인스턴스마다 따로 세기 때문에, 같은 Iceberg 테이블에 동시에 커밋하다 충돌(409)이 날 수 있습니다. 이 Lab에서는 3001번 UI에서만 실행합니다.
 
 ## 단계

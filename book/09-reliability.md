@@ -436,14 +436,22 @@ flowchart LR
 
 `lab` 폴더의 PowerShell에서 실행한다.
 
-<!-- illustrative -->
 ```powershell
-docker compose exec dagster bash -c "cd /lab/workspace && python -m debugpy --listen 0.0.0.0:5678 --wait-for-client -m dagster asset materialize -m fablab.definitions -a defs --select silver/cd_measurements --partition 2026-12-01 --config-json '{\"execution\": {\"config\": {\"in_process\": {}}}}'"
+docker compose exec dagster bash /lab/scripts/debug_asset.sh silver/cd_measurements 2026-12-01
+```
+
+`debug_asset.sh`는 긴 명령 하나를 감싼 스크립트다. 이 명령을 PowerShell에서 직접 치면 JSON 안의 큰따옴표가 PowerShell의 따옴표와 겹쳐서 깨진다(PowerShell은 `\"`를 이스케이프로 보지 않는다). 그래서 스크립트로 묶었다. 스크립트가 실제로 실행하는 명령은 이렇다.
+
+```bash
+python -m debugpy --listen 0.0.0.0:5678 --wait-for-client \
+  -m dagster asset materialize -m fablab.definitions -a defs \
+  --select silver/cd_measurements --partition 2026-12-01 \
+  --config-json '{"execution": {"config": {"in_process": {}}}}'
 ```
 
 길지만 나눠 보면 단순하다.
 
-- `python -m debugpy --listen 0.0.0.0:5678 --wait-for-client`: 5678 포트에서 디버거 연결을 기다린다. `--wait-for-client` 때문에 VS Code가 붙을 때까지 실행을 시작하지 않는다. compose 파일에서 `dagster` 서비스의 5678 포트를 호스트로 열어 두었다.
+- `python -m debugpy --listen 0.0.0.0:5678 --wait-for-client`: 5678 포트에서 디버거 연결을 기다린다. `--wait-for-client` 때문에 VS Code가 붙을 때까지 실행을 시작하지 않는다. compose 파일에서 `dagster` 서비스의 5678 포트를 호스트(127.0.0.1)로만 열어 두었다. 디버거가 붙으면 아무 코드나 실행할 수 있으므로, 같은 네트워크의 다른 PC에는 열지 않는다.
 - `-m dagster asset materialize -m fablab.definitions -a defs`: debugpy가 이어서 실행할 프로그램이다. `dagster` CLI를 Python 모듈(`-m dagster`)로 실행해서, debugpy가 띄운 프로세스 안에서 바로 돌게 한다.
 - `--select silver/cd_measurements --partition 2026-12-01`: Silver CD asset 하나, 12-01 파티션만 실행한다. 상류(Bronze)는 이미 레이크하우스에 있는 값을 읽는다.
 - `--config-json '{"execution": {"config": {"in_process": {}}}}'`: 실행기(executor)를 `in_process`로 바꾼다.

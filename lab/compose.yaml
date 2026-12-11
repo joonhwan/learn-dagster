@@ -32,7 +32,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -44,18 +44,18 @@ services:
   # S3 호환 오브젝트 스토리지 (Iceberg 데이터 파일이 저장되는 곳)
   # MinIO가 커뮤니티 Docker 이미지 배포를 중단해서 MinIO 호환인 RustFS를 쓴다.
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c  # 2026-12 검증한 이미지 (rustfs는 버전 태그 라벨이 없어 digest로 고정)
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
       RUSTFS_CONSOLE_ENABLE: "true"
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     volumes:
       - s3data:/data
 
   # warehouse 버킷을 한 번 만들고 끝나는 보조 컨테이너
   s3-init:
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.43.7
     depends_on: [rustfs]
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
@@ -81,7 +81,7 @@ services:
     image: quay.io/lakekeeper/catalog:v0.15.3
     command: ["serve"]
     environment: *lakekeeper-env
-    ports: ["8181:8181"]
+    ports: ["127.0.0.1:8181:8181"]
     depends_on:
       catalog-migrate: { condition: service_completed_successfully }
       s3-init: { condition: service_completed_successfully }
@@ -92,7 +92,7 @@ services:
 
   # 카탈로그를 처음 한 번 초기화하고 warehouse(fablab)를 등록하는 보조 컨테이너
   catalog-init:
-    image: curlimages/curl:latest
+    image: curlimages/curl:8.24.0
     depends_on:
       iceberg-rest: { condition: service_healthy }
     environment:
@@ -109,7 +109,7 @@ services:
       catalog-init: { condition: service_completed_successfully }
     environment: *dagster-env
     working_dir: /lab/workspace
-    ports: ["3000:3000", "5678:5678"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:5678:5678"]
     volumes:
       - ./:/lab
 
@@ -134,7 +134,7 @@ services:
     build: ./docker/dagster
     entrypoint: ["bash", "/lab/docker/prod/run.sh", "webserver"]
     environment: *prod-env
-    ports: ["3001:3000"]
+    ports: ["127.0.0.1:3001:3000"]
     volumes: ["./:/lab"]
     depends_on: [prod-codeserver]
 

@@ -64,6 +64,8 @@ docker compose exec dagster bash /lab/scripts/catchup.sh ch04          # 정답 
 docker compose exec dagster python /lab/scripts/lake_sql.py                                   # 테이블 목록
 docker compose exec dagster python /lab/scripts/lake_sql.py "SELECT * FROM lake.gold.lot_yield LIMIT 5"
 docker compose exec dagster python /lab/scripts/reset_lake.py                                 # 레이크하우스 테이블 모두 지우기
+docker compose exec dagster bash /lab/scripts/fresh_lake.sh      # 레이크 비우기 + 정상 데이터 7일치 + MES 다시 채우기 (7장 이후 따라잡을 때)
+docker compose exec dagster bash /lab/scripts/debug_asset.sh silver/cd_measurements 2026-12-01  # VS Code 디버거를 붙일 수 있게 실행 (9장)
 
 docker compose exec dagster python -m datagen reset                   # drop 폴더 비우기
 docker compose exec dagster python -m datagen generate --anomalies    # 이상 데이터를 섞어 다시 만들기 (reset 다음에)
@@ -75,7 +77,7 @@ docker compose exec dagster python -m datagen generate --anomalies    # 이상 �
 |---|---|
 | 코드를 고쳤는데 UI가 그대로 | UI **Deployment → Reload**. 그래도 안 되면 `docker compose restart dagster` |
 | http://localhost:3000 이 안 열리고 `docker compose logs dagster`에 "아직 작업 공간(lab/workspace)이 없습니다" 안내가 보임 | `start.sh`를 먼저 실행한 뒤 `docker compose restart dagster` |
-| 7장 이후 Iceberg 쓰기에서 파티션 관련 오류 | 파티션 없는 테이블이 남아 있어서입니다. `reset_lake.py` 실행 후 다시 materialize |
+| 7장 이후 Iceberg 쓰기에서 파티션 관련 오류 | 파티션 없는 테이블이 남아 있어서입니다. `fresh_lake.sh`를 실행한 뒤 다시 materialize |
 | 여러 파티션을 동시에 돌릴 때 커밋 충돌(409) | pool 설정이 빠졌을 수 있습니다. `docker compose exec dagster bash /lab/scripts/init_pools.sh` |
 | 포트가 이미 사용 중 | 다른 프로그램이 3000/5432/9000/9001/8181을 쓰고 있는지 확인. `compose.yaml`의 왼쪽 포트 번호를 바꾸세요 |
 | 처음부터 다시 | `docker compose down -v`(데이터 볼륨까지 삭제) → `lab/workspace`를 지우거나 옮기기 → `docker compose up -d` → `start.sh` |

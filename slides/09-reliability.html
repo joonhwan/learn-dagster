@@ -309,7 +309,13 @@ flowchart LR
   <span class="kicker">디버깅</span>
   <h2>왜 in_process 실행기인가</h2>
 <pre class="small"><code class="language-bash" data-trim>
-docker compose exec dagster bash -c "cd /lab/workspace &amp;&amp; python -m debugpy --listen 0.0.0.0:5678 --wait-for-client -m dagster asset materialize -m fablab.definitions -a defs --select silver/cd_measurements --partition 2026-12-01 --config-json '{\"execution\": {\"config\": {\"in_process\": {}}}}'"
+# PowerShell에서는 스크립트로 (따옴표가 겹치지 않게)
+docker compose exec dagster bash /lab/scripts/debug_asset.sh silver/cd_measurements 2026-12-01
+# 스크립트 안에서 실행하는 명령
+python -m debugpy --listen 0.0.0.0:5678 --wait-for-client \
+  -m dagster asset materialize -m fablab.definitions -a defs \
+  --select silver/cd_measurements --partition 2026-12-01 \
+  --config-json '{"execution": {"config": {"in_process": {}}}}'
 </code></pre>
   <div class="cols">
     <div class="box"><h3>기본 실행기 (multiprocess)</h3>step마다 하위 프로세스 → 중단점이 안 걸릴 수 있다</div>

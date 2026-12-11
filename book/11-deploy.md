@@ -77,7 +77,7 @@ C# 개발자에게 익숙한 그림으로 바꾸면, 코드 서버는 플러그�
     build: ./docker/dagster
     entrypoint: ["bash", "/lab/docker/prod/run.sh", "webserver"]
     environment: *prod-env
-    ports: ["3001:3000"]
+    ports: ["127.0.0.1:3001:3000"]
     volumes: ["./:/lab"]
     depends_on: [prod-codeserver]
 
@@ -94,7 +94,7 @@ C# 개발자에게 익숙한 그림으로 바꾸면, 코드 서버는 플러그�
 - `environment: &prod-env` / `<<: *dagster-env`: YAML의 앵커(`&`)와 병합(`<<: *`) 문법이다. 개발용 `dagster` 서비스의 환경 변수를 모두 가져온 뒤 두 개만 덮어쓴다. C#의 설정 상속(`appsettings.Production.json`이 `appsettings.json`을 덮어쓰는 것)과 비슷하다.
 - `DAGSTER_HOME: /lab/docker/prod`: Dagster 인스턴스 설정(`dagster.yaml`)을 읽을 폴더다. 개발용은 `/lab/docker/dagster`다.
 - `DAGSTER_PG_DB: dagster_prod`: 실행 기록을 저장할 DB를 개발용(`dagster`)과 나눴다. 그래서 3001번 UI에는 3000번에서 돌린 run이 보이지 않는다.
-- `ports: ["3001:3000"]`: 운영형 UI는 호스트의 3001번 포트로 연다. 개발용 3000번과 동시에 띄울 수 있다.
+- `ports: ["127.0.0.1:3001:3000"]`: 운영형 UI는 호스트의 3001번 포트로 연다. 개발용 3000번과 동시에 띄울 수 있다.
 
 ### 무엇을 공유하고 무엇을 나눴나
 
