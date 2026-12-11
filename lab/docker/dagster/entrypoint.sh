@@ -4,6 +4,9 @@ set -euo pipefail
 
 WS=/lab/workspace
 
+# 데이터 생성기(lab/datagen)는 항상 쓸 수 있게 설치한다.
+uv pip install --quiet --no-deps -e /lab/datagen
+
 if [ ! -f "$WS/pyproject.toml" ]; then
   cat <<MSG
 ============================================================
