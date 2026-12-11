@@ -26,5 +26,11 @@ compute_logs:
   config:
     base_dir: /opt/dagster/logs
 
+# 동시성 제어: pool 하나당 동시에 실행할 수 있는 step 수.
+# fablab은 Iceberg 테이블마다 pool을 하나씩 두므로(lake_pool), 같은 테이블 쓰기는 한 번에 하나만 진행된다.
+concurrency:
+  pools:
+    default_limit: 1
+
 telemetry:
   enabled: false

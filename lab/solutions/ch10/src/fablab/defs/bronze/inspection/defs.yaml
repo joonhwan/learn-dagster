@@ -1,0 +1,10 @@
+type: fablab.components.measurement_ingest.MeasurementFileIngest
+
+attributes:
+  asset_key: bronze/defects
+  folder: inspection
+  parser: klarf
+  source_key: source/inspection_files
+  required_column: defect_class
+  check_name: defect_class_present
+  description: 결함 검사 파일을 원본 그대로 적재한 Bronze 테이블 (drop 날짜별 파티션)

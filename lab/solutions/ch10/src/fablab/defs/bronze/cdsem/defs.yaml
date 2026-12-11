@@ -1,0 +1,10 @@
+type: fablab.components.measurement_ingest.MeasurementFileIngest
+
+attributes:
+  asset_key: bronze/cd_measurements
+  folder: cdsem
+  parser: cdsem
+  source_key: source/cdsem_files
+  required_column: cd_nm
+  check_name: cd_values_present
+  description: CD-SEM 계측 파일을 원본 그대로 적재한 Bronze 테이블 (drop 날짜별 파티션)

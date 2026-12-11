@@ -56,10 +56,14 @@ def main() -> None:
         CREATE SECRET minio (TYPE s3, KEY_ID '{PROPS["s3.access-key-id"]}', SECRET '{PROPS["s3.secret-access-key"]}',
                              ENDPOINT '{PROPS["s3.endpoint"].removeprefix("http://")}', URL_STYLE 'path', USE_SSL false, REGION 'us-east-1')
     """)
-    con.sql(f"ATTACH 'warehouse' AS lake (TYPE iceberg, ENDPOINT '{PROPS['uri']}', AUTHORIZATION_TYPE 'none')")
+    con.sql(f"ATTACH '{PROPS['warehouse']}' AS lake (TYPE iceberg, ENDPOINT '{PROPS['uri']}', AUTHORIZATION_TYPE 'none')")
     n = con.execute("SELECT count(*) FROM lake.smoke.readings").fetchone()[0]
     print("duckdb rows:", n)
     assert n == 6
+
+    for table in cat.list_tables("smoke"):  # 뒷정리
+        cat.purge_table(table)
+    cat.drop_namespace("smoke")
     print("SMOKE OK")
 
 

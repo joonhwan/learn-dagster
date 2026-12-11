@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# 앞 챕터를 못 끝냈을 때 정답 스냅샷으로 따라잡는다 (컨테이너 안에서).
+#   bash /lab/scripts/catchup.sh ch04
+# 지금 작업한 src 폴더는 lab/.backup/<시각>/ 으로 옮겨 두므로 지워지지 않는다.
+set -euo pipefail
+CH=${1:?"사용법: catchup.sh chNN"}
+SNAP="/lab/solutions/$CH"
+WS=/lab/workspace
+[ -d "$SNAP/src" ] || { echo "스냅샷이 없습니다: $SNAP"; exit 1; }
+[ -f "$WS/pyproject.toml" ] || { echo "작업 공간이 없습니다. 먼저 start.sh를 실행하세요."; exit 1; }
+
+if [ -d "$WS/src" ]; then
+  BACKUP="/lab/.backup/$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$BACKUP"
+  mv "$WS/src" "$BACKUP/src"
+  echo "✔ 기존 작업을 $BACKUP 으로 옮겼습니다."
+fi
+cp -r "$SNAP/src" "$WS/src"
+cp "$SNAP/pyproject.toml" "$WS/pyproject.toml"
+echo "✔ $CH 정답 스냅샷으로 맞췄습니다. UI에서 'Reload definitions'를 누르거나 'docker compose restart dagster'를 실행하세요."

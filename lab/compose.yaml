@@ -5,8 +5,8 @@
 name: fablab
 
 x-lake-env: &lake-env
-  FABLAB_CATALOG_URI: http://iceberg-rest:8181
-  FABLAB_WAREHOUSE: s3://warehouse/
+  FABLAB_CATALOG_URI: http://iceberg-rest:8181/catalog
+  FABLAB_WAREHOUSE: fablab
   FABLAB_S3_ENDPOINT: http://rustfs:9000
   AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
   AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
@@ -65,32 +65,48 @@ services:
     volumes:
       - ./docker/s3:/init:ro
 
-  iceberg-rest:
-    image: apache/iceberg-rest-fixture:1.10.0
+  # Iceberg REST 카탈로그 (Lakekeeper). 테이블 목록과 메타데이터 위치를 Postgres에 저장한다.
+  catalog-migrate:
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    command: ["migrate"]
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: fablab-course-only-not-secure
+      RUST_LOG: warn
     depends_on:
-      s3-init: { condition: service_completed_successfully }
-    user: root
-    environment:
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
-      AWS_REGION: us-east-1
-      CATALOG_WAREHOUSE: s3://warehouse/
-      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://rustfs:9000
-      CATALOG_S3_PATH__STYLE__ACCESS: "true"
-      # 카탈로그 정보를 볼륨의 SQLite 파일에 저장해서 재시작해도 테이블이 남게 한다.
-      CATALOG_URI: jdbc:sqlite:file:/catalog/iceberg_catalog.db
-      CATALOG_JDBC_USER: user
-      CATALOG_JDBC_PASSWORD: password
+      postgres: { condition: service_healthy }
+
+  iceberg-rest:
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    command: ["serve"]
+    environment: *lakekeeper-env
     ports: ["8181:8181"]
+    depends_on:
+      catalog-migrate: { condition: service_completed_successfully }
+      s3-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 3s
+      retries: 30
+
+  # 카탈로그를 처음 한 번 초기화하고 warehouse(fablab)를 등록하는 보조 컨테이너
+  catalog-init:
+    image: curlimages/curl:latest
+    depends_on:
+      iceberg-rest: { condition: service_healthy }
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint: ["/bin/sh", "/init/bootstrap.sh"]
     volumes:
-      - catalogdata:/catalog
+      - ./docker/lakekeeper:/init:ro
 
   dagster:
     build: ./docker/dagster
     depends_on:
       postgres: { condition: service_healthy }
-      iceberg-rest: { condition: service_started }
+      catalog-init: { condition: service_completed_successfully }
     environment: *dagster-env
     working_dir: /lab/workspace
     ports: ["3000:3000", "5678:5678"]
@@ -100,4 +116,3 @@ services:
 volumes:
   pgdata:
   s3data:
-  catalogdata:
