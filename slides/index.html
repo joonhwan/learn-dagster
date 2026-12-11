@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>슬라이드 목차 — Dagster 학습 코스</title>
+  <style>
+    :root { --ink:#1d2433; --soft:#4a5468; --paper:#fbfaf7; --line:#e4e1d8; --accent:#4338ca; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink);
+           font-family:"Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 56px 28px 80px; }
+    h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .lead { color: var(--soft); margin: 0 0 36px; line-height: 1.6; }
+    h2 { font-size: 15px; letter-spacing: .08em; color: var(--soft); margin: 34px 0 12px; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px,1fr)); gap: 14px; }
+    a.card { display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid var(--line);
+             border-radius: 14px; padding: 18px 20px; transition: border-color .15s, transform .15s; }
+    a.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .no { font-weight: 800; color: var(--accent); font-size: 22px; }
+    .title { font-weight: 700; font-size: 17px; margin-top: 4px; }
+    .desc { color: var(--soft); font-size: 14px; margin-top: 6px; line-height: 1.5; }
+    .keys { margin-top: 40px; font-size: 14px; color: var(--soft); line-height: 1.8; }
+    kbd { background:#fff; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; font-size:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Dagster로 만드는 반도체 데이터 레이크하우스</h1>
+  <p class="lead">스터디 모임에서 띄워 놓고 이야기할 슬라이드입니다. 읽을거리는 <code>book/</code>, 실습은 <code>lab/</code>에 있습니다.</p>
+
+  <h2>초급</h2>
+  <div class="grid">
+    <a class="card" href="00-python-101.html"><div class="no">00</div><div class="title">Python 101 for Dagster</div><div class="desc">데코레이터, with, yield, 타입 힌트를 C#·TS에 빗대어</div></a>
+    <a class="card" href="01-why-dagster.html"><div class="no">01</div><div class="title">왜 Dagster인가</div><div class="desc">오케스트레이션, asset 중심 사고, 실습 환경</div></a>
+    <a class="card" href="02-first-assets.html"><div class="no">02</div><div class="title">첫 asset과 프로젝트 구조</div><div class="desc">@dg.asset, 의존성, dg CLI, 계보 그래프</div></a>
+    <a class="card" href="03-resources-config.html"><div class="no">03</div><div class="title">Resources와 Config</div><div class="desc">MES DB 연결, 환경 변수, run config</div></a>
+  </div>
+
+  <h2>중급</h2>
+  <div class="grid">
+    <a class="card" href="04-iceberg-bronze.html"><div class="no">04</div><div class="title">IO Manager와 Iceberg</div><div class="desc">Bronze 적재, REST 카탈로그, DuckDB 조회</div></a>
+    <a class="card" href="05-medallion.html"><div class="no">05</div><div class="title">메달리온 파이프라인</div><div class="desc">Bronze → Silver → Gold, multi_asset</div></a>
+    <a class="card" href="06-lineage.html"><div class="no">06</div><div class="title">데이터 계보</div><div class="desc">external asset, 메타데이터, 컬럼 계보</div></a>
+    <a class="card" href="07-partitions.html"><div class="no">07</div><div class="title">Partitions와 Backfill</div><div class="desc">날짜 파티션, 멱등성, 테이블별 pool</div></a>
+    <a class="card" href="08-automation.html"><div class="no">08</div><div class="title">자동화</div><div class="desc">sensor, schedule, declarative automation</div></a>
+  </div>
+
+  <h2>고급</h2>
+  <div class="grid">
+    <a class="card" href="09-reliability.html"><div class="no">09</div><div class="title">믿을 수 있는 파이프라인</div><div class="desc">asset check, freshness, 테스트, 디버깅</div></a>
+    <a class="card" href="10-components.html"><div class="no">10</div><div class="title">Components</div><div class="desc">장비 파일 수집기를 YAML 한 장으로</div></a>
+    <a class="card" href="11-deploy.html"><div class="no">11</div><div class="title">운영 배포</div><div class="desc">코드 서버·웹서버·데몬 분리, 동시성, Spark/Pipes</div></a>
+  </div>
+
+  <div class="keys">
+    발표 중 단축키: <kbd>→</kbd>/<kbd>Space</kbd> 다음, <kbd>Esc</kbd> 전체 보기, <kbd>S</kbd> 발표자 노트, <kbd>F</kbd> 전체 화면, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> 검색, <kbd>Alt</kbd>+클릭 확대
+  </div>
+</main>
+</body>
+</html>

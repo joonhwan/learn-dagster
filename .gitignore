@@ -19,3 +19,4 @@ site/
 .DS_Store
 Thumbs.db
 .superpowers/
+.playwright-mcp/

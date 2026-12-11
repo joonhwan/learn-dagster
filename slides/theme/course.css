@@ -1,0 +1,114 @@
+/* Dagster 학습 코스 슬라이드 테마 (reveal.js white 테마 위에 덮어쓴다) */
+:root {
+  --ink: #1d2433;
+  --ink-soft: #4a5468;
+  --paper: #fbfaf7;
+  --line: #e4e1d8;
+  --accent: #4338ca;
+  --accent-soft: #eef0ff;
+  --bronze: #a0642b;
+  --silver: #6f7c8c;
+  --gold: #b8901a;
+  --ok: #1f7a4d;
+  --warn: #b45309;
+  --danger: #b42318;
+  --font: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --mono: "D2Coding", "Cascadia Code", "Consolas", "SFMono-Regular", monospace;
+
+  --r-background-color: var(--paper);
+  --r-main-font: var(--font);
+  --r-main-color: var(--ink);
+  --r-heading-font: var(--font);
+  --r-heading-color: var(--ink);
+  --r-heading-text-transform: none;
+  --r-heading-font-weight: 700;
+  --r-heading-letter-spacing: -0.01em;
+  --r-link-color: var(--accent);
+  --r-link-color-hover: #312e81;
+  --r-code-font: var(--mono);
+  --r-main-font-size: 30px;
+}
+
+.reveal { font-size: var(--r-main-font-size); }
+.reveal .slides { text-align: left; }
+.reveal .slides section { padding: 0 8px; }
+.reveal h1 { font-size: 2.0em; line-height: 1.2; }
+.reveal h2 { font-size: 1.35em; margin-bottom: 0.6em; padding-bottom: 0.25em; border-bottom: 3px solid var(--line); }
+.reveal h3 { font-size: 1.0em; color: var(--ink-soft); }
+.reveal p, .reveal li { line-height: 1.5; }
+.reveal ul, .reveal ol { margin-left: 1.1em; }
+.reveal li + li { margin-top: 0.25em; }
+.reveal strong { color: var(--ink); }
+.reveal em { color: var(--accent); font-style: normal; font-weight: 600; }
+.reveal small, .reveal .muted { color: var(--ink-soft); font-size: 0.75em; }
+
+/* 위쪽 작은 꼬리표: "개념", "실습", "C#과 비교" 같은 분류 */
+.reveal .kicker {
+  display: inline-block; font-size: 0.5em; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--accent); background: var(--accent-soft); padding: 0.2em 0.7em; border-radius: 999px;
+  margin-bottom: 0.4em;
+}
+
+/* 표지 */
+.reveal .title-slide { text-align: left; }
+.reveal .title-slide .chapter-no { font-size: 4.5em; font-weight: 800; color: var(--accent); line-height: 1; opacity: 0.9; }
+.reveal .title-slide h1 { margin-top: 0.2em; }
+.reveal .title-slide .subtitle { font-size: 0.95em; color: var(--ink-soft); margin-top: 0.4em; }
+.reveal .title-slide .meta { margin-top: 1.6em; font-size: 0.6em; color: var(--ink-soft); }
+.reveal .level { display: inline-block; padding: 0.15em 0.7em; border-radius: 6px; font-weight: 700; color: #fff; margin-right: 0.6em; }
+.reveal .level.beginner { background: #0f766e; }
+.reveal .level.intermediate { background: var(--accent); }
+.reveal .level.advanced { background: #9a3412; }
+
+/* 코드 */
+.reveal pre { width: 100%; box-shadow: none; margin: 0.4em 0; font-size: 0.62em; }
+.reveal pre code { max-height: 560px; padding: 0.9em 1.1em; border-radius: 10px; line-height: 1.45; }
+.reveal code { font-family: var(--mono); }
+.reveal :not(pre) > code { background: #efede6; padding: 0.05em 0.35em; border-radius: 5px; font-size: 0.85em; }
+.reveal pre.small { font-size: 0.5em; }
+
+/* 두 단 / 세 단 */
+.reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; align-items: start; }
+.reveal .cols.three { grid-template-columns: 1fr 1fr 1fr; }
+.reveal .cols.wide-left { grid-template-columns: 1.4fr 1fr; }
+.reveal .cols > div > h3:first-child { margin-top: 0; }
+
+/* 상자 */
+.reveal .box { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 0.6em 0.9em; font-size: 0.8em; }
+.reveal .box h3 { margin: 0 0 0.3em; font-size: 0.95em; color: var(--ink); }
+.reveal .note { border-left: 6px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 0.5em 0.9em; font-size: 0.78em; }
+.reveal .tip { border-left: 6px solid var(--ok); background: #e9f6ef; border-radius: 8px; padding: 0.5em 0.9em; font-size: 0.78em; }
+.reveal .warn { border-left: 6px solid var(--warn); background: #fff4e5; border-radius: 8px; padding: 0.5em 0.9em; font-size: 0.78em; }
+
+/* 표 */
+.reveal table { font-size: 0.68em; border-collapse: collapse; margin: 0.3em 0; }
+.reveal table th { background: #efede6; font-weight: 700; }
+.reveal table th, .reveal table td { border: 1px solid var(--line); padding: 0.35em 0.7em; text-align: left; vertical-align: top; }
+
+/* 메달리온 레이어 배지 */
+.reveal .layer { display: inline-block; padding: 0.05em 0.55em; border-radius: 6px; color: #fff; font-weight: 700; font-size: 0.85em; }
+.reveal .layer.bronze { background: var(--bronze); }
+.reveal .layer.silver { background: var(--silver); }
+.reveal .layer.gold { background: var(--gold); }
+
+/* 큰 한 문장 */
+.reveal .statement { font-size: 1.45em; font-weight: 700; line-height: 1.35; }
+.reveal .statement .hl { color: var(--accent); }
+
+/* Mermaid 그림 */
+.reveal .mermaid { display: flex; justify-content: center; margin: 0.4em 0; background: transparent; }
+.reveal .mermaid svg { max-height: 540px; max-width: 100% !important; height: auto; }
+.reveal pre.mermaid { box-shadow: none; font-family: var(--font); font-size: 22px; width: 100%; }
+
+/* 실습/토론 슬라이드 */
+.reveal .lab { border: 2px dashed var(--accent); border-radius: 14px; padding: 0.7em 1em; background: #fff; }
+.reveal .lab ol { font-size: 0.8em; }
+.reveal .discuss { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 0.8em 1em; }
+
+/* 화면 아래 코스 이름 */
+.course-footer {
+  position: fixed; left: 24px; bottom: 14px; font: 600 13px var(--font); color: #9aa1ae; letter-spacing: 0.02em; z-index: 10;
+}
+.reveal .slide-number { background: transparent; color: #9aa1ae; font: 600 13px var(--font); }
+
+.reveal .fragment.highlight-current-blue.current-fragment { color: var(--accent); }
