@@ -1,0 +1,47 @@
+site_name: Dagster로 만드는 반도체 데이터 레이크하우스
+site_description: C#·JS/TS 개발자를 위한 Dagster 학습 코스
+docs_dir: book
+theme:
+  name: material
+  language: ko
+  features:
+    - navigation.instant
+    - navigation.footer
+    - content.code.copy
+  palette:
+    - scheme: default
+      primary: indigo
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+plugins:
+  - search:
+      lang: ko
+nav:
+  - 시작하기: index.md
+  - "초급":
+      - "0. Python 101 for Dagster": 00-python-101.md
+      - "1. 왜 Dagster인가": 01-why-dagster.md
+      - "2. 첫 asset과 프로젝트 구조": 02-first-assets.md
+      - "3. Resources와 Config": 03-resources-config.md
+  - "중급":
+      - "4. IO Manager와 Iceberg: Bronze": 04-iceberg-bronze.md
+      - "5. 메달리온 파이프라인": 05-medallion.md
+      - "6. 데이터 계보": 06-lineage.md
+      - "7. Partitions와 Backfill": 07-partitions.md
+      - "8. 자동화": 08-automation.md
+  - "고급":
+      - "9. 믿을 수 있는 파이프라인": 09-reliability.md
+      - "10. Components": 10-components.md
+      - "11. 운영 배포": 11-deploy.md

@@ -1,0 +1,21 @@
+# 학생 작업 공간과 실습 중 생기는 데이터
+lab/workspace/
+lab/.backup/
+lab/drop/*
+!lab/drop/.gitkeep
+lab/staging/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 책 사이트 빌드 결과
+site/
+
+# 에디터/OS
+.DS_Store
+Thumbs.db
+.superpowers/

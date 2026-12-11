@@ -1,0 +1,8 @@
+# 컨테이너가 읽는 파일이 Windows에서도 LF로 유지되도록 강제한다.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
